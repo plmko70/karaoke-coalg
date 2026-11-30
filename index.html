@@ -47,6 +47,20 @@
   #voto h2 { margin:4px 0 0; font-size:24px; color:var(--oro); }
   #voto-titolo { color:var(--grigio); margin-top:2px; }
   .stelle[hidden], .sfidanti[hidden] { display:none; }
+  #quiz { border:2px solid var(--oro); }
+  #quiz h2 { margin:4px 0 2px; font-size:22px; color:var(--oro); text-align:center; }
+  #quiz-tempo { height:8px; background:#2a2a34; border-radius:6px; overflow:hidden; margin:8px 0 12px; }
+  #quiz-tempo div { height:100%; width:100%; background:#5ac878; transition:width .25s linear; }
+  #quiz-opzioni button { display:block; width:100%; text-align:left; font-size:18px; font-weight:600; padding:16px 14px;
+                         margin:0 0 10px; border-radius:12px; border:2px solid #33333d; background:#101016; color:var(--testo);
+                         cursor:pointer; touch-action:manipulation; }
+  #quiz-opzioni button:disabled { opacity:.45; }
+  #quiz-opzioni button.scelta { opacity:1; border-color:var(--oro); background:#2a2312; }
+  #quiz-nome { width:100%; font-size:17px; padding:12px; border-radius:10px; border:1px solid #33333d;
+               background:#101016; color:var(--testo); margin-bottom:10px; }
+  #quiz-esito { text-align:center; font-weight:700; min-height:1.4em; }
+  #quiz-esito.giusto { color:#5ac878; } #quiz-esito.sbagliato { color:var(--rosso); }
+  #quiz-totale { text-align:center; color:var(--grigio); margin-top:4px; }
   .stelle { display:flex; justify-content:center; gap:6px; margin:14px 0 6px; }
   .stelle button { font-size:44px; line-height:1; background:none; border:0; color:#3a3a46; cursor:pointer;
                    padding:4px; touch-action:manipulation; }
@@ -70,6 +84,15 @@
     Questa serata è terminata o il QR code non è valido. Inquadra il QR code che vedi sullo schermo del locale.
   </div>
   <div id="serata" hidden>
+    <div id="quiz" class="pannello" hidden>
+      <div class="etichetta" id="quiz-numero">Quiz</div>
+      <h2>Indovina la canzone!</h2>
+      <div id="quiz-tempo"><div></div></div>
+      <input id="quiz-nome" maxlength="30" placeholder="Il tuo nome per la classifica" autocomplete="given-name" hidden>
+      <div id="quiz-opzioni"></div>
+      <div id="quiz-esito" role="status"></div>
+      <div id="quiz-totale"></div>
+    </div>
     <div id="voto" class="pannello" hidden>
       <div class="etichetta">Vota l'esibizione</div>
       <h2 id="voto-cantante"></h2>
@@ -134,6 +157,122 @@ function dispositivo() {
 function stelleDate(id) { try { return +localStorage.getItem("voto_" + id) || 0; } catch (e) { return 0; } }
 
 let tipoVoto = "stelle", nomiBattle = [];
+
+// --- orologio allineato con il server (per il quiz: conta l'istante del tocco)
+let scarto = null, ultimaSincro = 0;
+async function sincronizza() {
+  let migliore = null;
+  for (let i = 0; i < 5; i++) {
+    try {
+      const t0 = performance.now();
+      const ora = await chiama("karaoke_ora", {});
+      const t1 = performance.now();
+      const giro = t1 - t0;
+      const s = ora - (performance.timeOrigin + (t0 + t1) / 2);
+      if (!migliore || giro < migliore.giro) migliore = { giro, s };
+    } catch (e) {}
+  }
+  if (migliore) { scarto = migliore.s; ultimaSincro = Date.now(); }
+}
+function oraServer(istantePagina) {
+  return performance.timeOrigin + (istantePagina ?? performance.now()) + (scarto || 0);
+}
+
+let quiz = null, quizRisposto = {}, quizMostrato = null, timerQuiz = null;
+function nomeQuiz() { return ($("quiz-nome").value.trim() || leggiNome()).trim(); }
+
+function mostraQuiz(q) {
+  if (!q) { $("quiz").hidden = true; quiz = null; clearInterval(timerQuiz); timerQuiz = null; return; }
+  $("quiz").hidden = false;
+  $("quiz-numero").textContent = "Quiz · domanda " + q.numero;
+  if (q.aperta) {
+    if (!quiz || quiz.id !== q.id) {
+      quiz = q;
+      if (scarto === null || Date.now() - ultimaSincro > 60000) sincronizza();
+      $("quiz-nome").hidden = !!leggiNome();
+      $("quiz-esito").className = "";
+      $("quiz-esito").textContent = quizRisposto[q.id] ? "Risposta inviata" : "";
+      $("quiz-totale").textContent = "";
+      const box = $("quiz-opzioni");
+      box.replaceChildren();
+      q.opzioni.forEach((titolo, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = titolo;
+        b.disabled = !!quizRisposto[q.id];
+        b.addEventListener("pointerdown", e => rispondiQuiz(i + 1, e.timeStamp, b));
+        box.append(b);
+      });
+      clearInterval(timerQuiz);
+      timerQuiz = setInterval(aggiornaTempo, 250);
+      aggiornaTempo();
+    }
+  } else if (quizMostrato !== q.id) {
+    quizMostrato = q.id;
+    quiz = null;
+    clearInterval(timerQuiz); timerQuiz = null;
+    [...$("quiz-opzioni").children].forEach(b => b.disabled = true);
+    $("quiz-tempo").firstElementChild.style.width = "0%";
+    risultatoQuiz();
+  }
+}
+
+function aggiornaTempo() {
+  if (!quiz || scarto === null) return;
+  const resta = quiz.inizio_ms + quiz.durata_ms - oraServer();
+  $("quiz-tempo").firstElementChild.style.width = Math.max(0, Math.min(100, resta / quiz.durata_ms * 100)) + "%";
+}
+
+async function rispondiQuiz(n, istantePagina, bottone) {
+  if (!quiz || quizRisposto[quiz.id]) return;
+  const istante = oraServer(istantePagina);   // l'istante del tocco, non quello di arrivo
+  const nome = nomeQuiz();
+  if (!nome) { $("quiz-esito").textContent = "Scrivi il tuo nome qui sopra"; $("quiz-esito").className = "sbagliato"; $("quiz-nome").hidden = false; $("quiz-nome").focus(); return; }
+  salvaNome(nome);
+  const id = quiz.id;
+  quizRisposto[id] = n;
+  [...$("quiz-opzioni").children].forEach(b => b.disabled = true);
+  bottone.classList.add("scelta");
+  $("quiz-esito").className = "";
+  $("quiz-esito").textContent = "Invio...";
+  if (scarto === null) await sincronizza();
+  try {
+    const d = await chiama("karaoke_quiz_rispondi", { p_codice: CODICE, p_domanda: id, p_dispositivo: dispositivo(),
+                                                     p_nome: nome, p_scelta: n, p_istante_ms: oraServer(istantePagina) });
+    if (d.ok) {
+      $("quiz-esito").textContent = "Risposta inviata in " + (d.ms / 1000).toFixed(1).replace(".", ",") + " s";
+    } else {
+      $("quiz-esito").textContent = d.errore;
+      $("quiz-esito").className = "sbagliato";
+      if (d.errore.startsWith("Orologio")) { delete quizRisposto[id]; sincronizza(); [...$("quiz-opzioni").children].forEach(b => b.disabled = false); bottone.classList.remove("scelta"); }
+    }
+  } catch (e) {
+    delete quizRisposto[id];
+    [...$("quiz-opzioni").children].forEach(b => b.disabled = false);
+    bottone.classList.remove("scelta");
+    $("quiz-esito").textContent = "Connessione assente: tocca di nuovo";
+    $("quiz-esito").className = "sbagliato";
+  }
+}
+
+async function risultatoQuiz() {
+  try {
+    const d = await chiama("karaoke_quiz_mio", { p_codice: CODICE, p_dispositivo: dispositivo() });
+    if (!d || !d.ultima) return;
+    const u = d.ultima;
+    if (u.scelta == null) {
+      $("quiz-esito").textContent = "Non hai risposto. Era: " + u.titolo;
+      $("quiz-esito").className = "sbagliato";
+    } else if (u.scelta === u.giusta) {
+      $("quiz-esito").textContent = "Giusto! +" + u.punti + " punti";
+      $("quiz-esito").className = "giusto";
+    } else {
+      $("quiz-esito").textContent = "Sbagliato! Era: " + u.titolo;
+      $("quiz-esito").className = "sbagliato";
+    }
+    $("quiz-totale").textContent = d.totale ? "Totale: " + d.totale + " punti · " + d.posizione + "° posto" : "";
+  } catch (e) {}
+}
 function accendi(n) {
   [...$("stelle").children].forEach((b, i) => b.classList.toggle("accesa", i < n));
   $("sfida1").classList.toggle("accesa", tipoVoto === "battle" && n === 1);
@@ -238,6 +377,7 @@ async function aggiornaStato() {
     $("ora").textContent = d.ora ? d.ora.titolo + (d.ora.cantante ? " · " + d.ora.cantante : "") : "Nessuno, per ora";
     $("ferme").hidden = d.aperte;
     mostraVoto(d.voto);
+    mostraQuiz(d.quiz);
     $("riassunto").textContent = "In coda: " + d.coda.length;
     const ol = $("coda");
     ol.replaceChildren();
@@ -299,7 +439,9 @@ async function avvio() {
     setTimeout(avvio, 5000);
     return;
   }
-  setInterval(aggiornaStato, 4000);
+  (function giro() {
+    aggiornaStato().finally(() => setTimeout(giro, quiz ? 2000 : 4000));
+  })();
 }
 
 $("cerca").addEventListener("input", disegna);
