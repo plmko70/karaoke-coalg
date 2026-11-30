@@ -1,0 +1,16 @@
+# Tiene sveglio il database gratuito su Supabase (si mette in pausa dopo 7 giorni senza uso)
+name: Sveglia Supabase
+on:
+  schedule:
+    - cron: "17 9 */3 * *"   # ogni 3 giorni
+  workflow_dispatch:
+jobs:
+  sveglia:
+    runs-on: ubuntu-latest
+    steps:
+      - run: >
+          curl -fsS -X POST
+          -H "apikey: sb_publishable_zLtOyAY2gjuGgNFK8shMuA_G_d5s2oz"
+          -H "Content-Type: application/json"
+          -d '{}'
+          https://sgumgpvqzpxmurkrdhpe.supabase.co/rest/v1/rpc/karaoke_sveglia

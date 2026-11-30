@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b0b0f">
+<title>Karaoke Coal G - Prenota il tuo brano</title>
+<style>
+  :root { --sfondo:#0b0b0f; --pannello:#17171f; --oro:#d4a84b; --testo:#f3efe6; --grigio:#9a97a3; --rosso:#e06060; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--sfondo); color:var(--testo);
+         font:16px/1.4 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  header { text-align:center; padding:20px 16px 8px; }
+  header img { max-width:150px; max-height:110px; }
+  h1 { font-size:22px; margin:8px 0 0; color:var(--oro); font-weight:600; }
+  main { padding:0 16px 32px; max-width:560px; margin:0 auto; }
+  .pannello { background:var(--pannello); border-radius:14px; padding:12px 16px; margin:12px 0; }
+  .etichetta { font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--grigio); }
+  #ora { font-weight:600; margin-top:2px; }
+  details summary { cursor:pointer; color:var(--oro); margin-top:8px; }
+  #coda { margin:8px 0 0; padding-left:22px; }
+  .avviso { color:var(--rosso); font-weight:600; }
+  #cerca { width:100%; font-size:17px; padding:14px 16px; border-radius:12px; border:1px solid #33333d;
+           background:#101016; color:var(--testo); margin-top:4px; }
+  #cerca:focus { outline:2px solid var(--oro); border-color:transparent; }
+  ul#lista { list-style:none; padding:0; margin:12px 0 0; }
+  ul#lista button { width:100%; text-align:left; background:transparent; color:var(--testo); border:0;
+                    border-bottom:1px solid #22222b; padding:15px 4px; font-size:17px; cursor:pointer; }
+  ul#lista button:active { background:#1d1d27; }
+  .nota { color:var(--grigio); text-align:center; padding:24px 0; }
+  .velo { position:fixed; inset:0; background:rgba(0,0,0,.7); display:flex; align-items:flex-end; justify-content:center; }
+  .velo[hidden] { display:none; }
+  .foglio { background:var(--pannello); width:100%; max-width:560px; border-radius:18px 18px 0 0;
+            padding:20px 16px calc(20px + env(safe-area-inset-bottom)); }
+  .foglio h2 { margin:0 0 4px; font-size:20px; }
+  .foglio label { display:block; margin:16px 0 6px; color:var(--grigio); font-size:14px; }
+  .foglio input { width:100%; font-size:18px; padding:14px; border-radius:12px; border:1px solid #33333d; background:#101016; color:var(--testo); }
+  .bottoni { display:flex; gap:10px; margin-top:16px; }
+  .bottoni button { flex:1; font-size:17px; padding:15px; border-radius:12px; border:0; cursor:pointer; font-weight:600; }
+  #conferma { background:var(--oro); color:#1a1408; }
+  #conferma:disabled { opacity:.5; }
+  #annulla { background:#2a2a34; color:var(--testo); }
+  #esito { margin-top:12px; min-height:1.4em; font-weight:600; }
+  #esito.ok { color:var(--oro); } #esito.errore { color:var(--rosso); }
+</style>
+</head>
+<body>
+<header>
+  <img src="logo.png" alt="Coal G Events" onerror="this.remove()">
+  <h1>Prenota il tuo brano</h1>
+</header>
+<main>
+  <div id="chiusa" class="pannello avviso" hidden>
+    Questa serata è terminata o il QR code non è valido. Inquadra il QR code che vedi sullo schermo del locale.
+  </div>
+  <div id="serata" hidden>
+    <div class="pannello">
+      <div class="etichetta">Sul palco</div>
+      <div id="ora">...</div>
+      <div id="ferme" class="avviso" hidden>Prenotazioni chiuse in questo momento</div>
+      <details>
+        <summary id="riassunto">In coda: 0</summary>
+        <ol id="coda"></ol>
+      </details>
+    </div>
+    <input id="cerca" type="search" placeholder="Cerca titolo o artista" autocomplete="off" aria-label="Cerca un brano">
+    <ul id="lista"></ul>
+    <div id="vuoto" class="nota" hidden>Nessun brano trovato</div>
+  </div>
+  <div id="carico" class="nota">Caricamento...</div>
+</main>
+
+<div class="velo" id="velo" hidden>
+  <div class="foglio" role="dialog" aria-modal="true" aria-labelledby="titolo">
+    <div class="etichetta">Hai scelto</div>
+    <h2 id="titolo"></h2>
+    <label for="nome">Il tuo nome</label>
+    <input id="nome" maxlength="30" autocomplete="given-name" placeholder="Come ti chiamiamo sul palco?">
+    <div id="esito" role="status"></div>
+    <div class="bottoni">
+      <button id="annulla" type="button">Annulla</button>
+      <button id="conferma" type="button">Prenota</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const SUPABASE = "https://sgumgpvqzpxmurkrdhpe.supabase.co";
+const CHIAVE = "sb_publishable_zLtOyAY2gjuGgNFK8shMuA_G_d5s2oz";
+const CODICE = new URLSearchParams(location.search).get("s") || "";
+
+const $ = id => document.getElementById(id);
+const norma = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+let brani = [], scelto = null;
+
+async function chiama(funzione, dati) {
+  const r = await fetch(SUPABASE + "/rest/v1/rpc/" + funzione, {
+    method: "POST",
+    headers: { "apikey": CHIAVE, "Content-Type": "application/json" },
+    body: JSON.stringify(dati)
+  });
+  if (!r.ok) throw new Error("errore " + r.status);
+  return r.json();
+}
+
+function leggiNome() { try { return localStorage.getItem("nome") || ""; } catch (e) { return ""; } }
+function salvaNome(n) { try { localStorage.setItem("nome", n); } catch (e) {} }
+
+function disegna() {
+  const q = norma($("cerca").value.trim());
+  const lista = $("lista");
+  lista.replaceChildren();
+  let n = 0;
+  for (const b of brani) {
+    if (q && !norma(b.titolo).includes(q)) continue;
+    if (++n > 300) break;
+    const li = document.createElement("li");
+    const bt = document.createElement("button");
+    bt.type = "button";
+    bt.textContent = b.titolo;
+    bt.onclick = () => apri(b);
+    li.append(bt);
+    lista.append(li);
+  }
+  $("vuoto").hidden = n > 0;
+}
+
+async function aggiornaStato() {
+  try {
+    const d = await chiama("karaoke_stato", { p_codice: CODICE });
+    $("carico").hidden = true;
+    if (!d.attiva) { $("serata").hidden = true; $("chiusa").hidden = false; return false; }
+    $("chiusa").hidden = true;
+    $("serata").hidden = false;
+    $("ora").textContent = d.ora ? d.ora.titolo + (d.ora.cantante ? " · " + d.ora.cantante : "") : "Nessuno, per ora";
+    $("ferme").hidden = d.aperte;
+    $("riassunto").textContent = "In coda: " + d.coda.length;
+    const ol = $("coda");
+    ol.replaceChildren();
+    for (const x of d.coda) {
+      const li = document.createElement("li");
+      li.textContent = x.titolo + (x.cantante ? " · " + x.cantante : "");
+      ol.append(li);
+    }
+    return true;
+  } catch (e) {
+    $("carico").textContent = "Connessione assente: riprovo tra poco...";
+    return null;
+  }
+}
+
+function apri(b) {
+  scelto = b;
+  $("titolo").textContent = b.titolo;
+  $("nome").value = leggiNome();
+  $("esito").textContent = "";
+  $("esito").className = "";
+  $("conferma").disabled = false;
+  $("velo").hidden = false;
+  if (!$("nome").value) $("nome").focus();
+}
+
+function chiudi() { $("velo").hidden = true; scelto = null; }
+
+async function prenota() {
+  const nome = $("nome").value.trim();
+  if (!nome) { $("esito").textContent = "Scrivi il tuo nome."; $("esito").className = "errore"; return; }
+  salvaNome(nome);
+  $("conferma").disabled = true;
+  try {
+    const d = await chiama("karaoke_prenota", { p_codice: CODICE, p_numero: scelto.id, p_nome: nome });
+    if (d.ok) {
+      $("esito").textContent = d.posizione <= 1 ? "Perfetto, sei il prossimo!" : "Prenotato! Sei il numero " + d.posizione + " in coda.";
+      $("esito").className = "ok";
+      aggiornaStato();
+      setTimeout(chiudi, 2500);
+    } else {
+      $("esito").textContent = d.errore;
+      $("esito").className = "errore";
+      $("conferma").disabled = false;
+    }
+  } catch (e) {
+    $("esito").textContent = "Connessione assente: riprova tra un attimo.";
+    $("esito").className = "errore";
+    $("conferma").disabled = false;
+  }
+}
+
+async function avvio() {
+  const attiva = await aggiornaStato();
+  if (attiva) {
+    try { brani = await chiama("karaoke_brani", { p_codice: CODICE }); } catch (e) { brani = []; }
+    disegna();
+  } else if (attiva === null) {
+    setTimeout(avvio, 5000);
+    return;
+  }
+  setInterval(aggiornaStato, 8000);
+}
+
+$("cerca").addEventListener("input", disegna);
+$("annulla").onclick = chiudi;
+$("conferma").onclick = prenota;
+$("nome").addEventListener("keydown", e => { if (e.key === "Enter") prenota(); });
+$("velo").addEventListener("click", e => { if (e.target === $("velo")) chiudi(); });
+avvio();
+</script>
+</body>
+</html>
