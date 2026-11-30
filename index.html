@@ -117,7 +117,7 @@
     <div id="vuoto" class="nota" hidden>Nessun brano trovato</div>
   </div>
   <div id="carico" class="nota">Caricamento...</div>
-  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 4 (quiz)</div>
+  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 5</div>
 </main>
 
 <div class="velo" id="velo" hidden>
@@ -138,6 +138,22 @@
 const SUPABASE = "https://sgumgpvqzpxmurkrdhpe.supabase.co";
 const CHIAVE = "sb_publishable_zLtOyAY2gjuGgNFK8shMuA_G_d5s2oz";
 const CODICE = new URLSearchParams(location.search).get("s") || "";
+const VERSIONE = 5;
+
+// se il telefono mostra una copia vecchia della pagina, carica quella nuova
+async function controllaVersione() {
+  try {
+    const t = await fetch(location.pathname + "?nocache=" + Date.now(), { cache: "no-store" }).then(r => r.text());
+    const m = t.match(/const VERSIONE = (\d+);/);
+    if (m && +m[1] > VERSIONE) {
+      const p = new URLSearchParams(location.search);
+      p.set("v", m[1] + "-" + Date.now() % 100000);
+      location.replace(location.pathname + "?" + p.toString());
+    }
+  } catch (e) {}
+}
+controllaVersione();
+setInterval(controllaVersione, 120000);
 
 const $ = id => document.getElementById(id);
 const norma = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
