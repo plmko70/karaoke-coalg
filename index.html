@@ -152,7 +152,7 @@
     <div id="vuoto" class="nota" hidden>Nessun brano trovato</div>
   </div>
   <div id="carico" class="nota">Caricamento...</div>
-  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 7</div>
+  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 8</div>
 </main>
 
 <div class="velo" id="velo" hidden>
@@ -173,7 +173,7 @@
 const SUPABASE = "https://sgumgpvqzpxmurkrdhpe.supabase.co";
 const CHIAVE = "sb_publishable_zLtOyAY2gjuGgNFK8shMuA_G_d5s2oz";
 const CODICE = new URLSearchParams(location.search).get("s") || "";
-const VERSIONE = 7;
+const VERSIONE = 8;
 
 // se il telefono mostra una copia vecchia della pagina, carica quella nuova
 async function controllaVersione() {
@@ -188,7 +188,7 @@ async function controllaVersione() {
   } catch (e) {}
 }
 controllaVersione();
-setInterval(controllaVersione, 120000);
+setInterval(controllaVersione, 30000);
 
 const $ = id => document.getElementById(id);
 const norma = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
