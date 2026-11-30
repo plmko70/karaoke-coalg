@@ -61,6 +61,16 @@
   #quiz-esito { text-align:center; font-weight:700; min-height:1.4em; }
   #quiz-esito.giusto { color:#5ac878; } #quiz-esito.sbagliato { color:var(--rosso); }
   #quiz-totale { text-align:center; color:var(--grigio); margin-top:4px; }
+  #quiz-prenota { display:block; width:210px; height:210px; margin:6px auto 14px; border-radius:50%; border:6px solid #7a1f1f;
+                  background:radial-gradient(circle at 35% 30%, #ff6b6b, #c62828 60%, #8e1b1b); color:#fff; font-size:30px;
+                  font-weight:800; letter-spacing:.04em; cursor:pointer; touch-action:manipulation;
+                  box-shadow:0 8px 0 #5c1313; user-select:none; -webkit-user-select:none; }
+  #quiz-prenota:active { transform:translateY(5px); box-shadow:0 3px 0 #5c1313; }
+  #quiz-prenota:disabled { background:#3a3a46; border-color:#2a2a34; box-shadow:none; color:#9a97a3; font-size:22px; }
+  #quiz-prenota[hidden] { display:none; }
+  #quiz-ordine { margin:0 0 8px; padding-left:22px; color:var(--testo); }
+  #quiz-ordine li.tocca { color:var(--oro); font-weight:700; }
+  #quiz-ordine li.sbagliato { color:var(--grigio); text-decoration:line-through; }
   .stelle { display:flex; justify-content:center; gap:6px; margin:14px 0 6px; }
   .stelle button { font-size:44px; line-height:1; background:none; border:0; color:#3a3a46; cursor:pointer;
                    padding:4px; touch-action:manipulation; }
@@ -90,6 +100,8 @@
       <div id="quiz-tempo"><div></div></div>
       <input id="quiz-nome" maxlength="30" placeholder="Il tuo nome per la classifica" autocomplete="given-name" hidden>
       <div id="quiz-opzioni"></div>
+      <button id="quiz-prenota" type="button" hidden>PRENOTA!</button>
+      <ol id="quiz-ordine"></ol>
       <div id="quiz-esito" role="status"></div>
       <div id="quiz-totale"></div>
     </div>
@@ -117,7 +129,7 @@
     <div id="vuoto" class="nota" hidden>Nessun brano trovato</div>
   </div>
   <div id="carico" class="nota">Caricamento...</div>
-  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 5</div>
+  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 6</div>
 </main>
 
 <div class="velo" id="velo" hidden>
@@ -138,7 +150,7 @@
 const SUPABASE = "https://sgumgpvqzpxmurkrdhpe.supabase.co";
 const CHIAVE = "sb_publishable_zLtOyAY2gjuGgNFK8shMuA_G_d5s2oz";
 const CODICE = new URLSearchParams(location.search).get("s") || "";
-const VERSIONE = 5;
+const VERSIONE = 6;
 
 // se il telefono mostra una copia vecchia della pagina, carica quella nuova
 async function controllaVersione() {
@@ -201,7 +213,26 @@ function nomeQuiz() { return ($("quiz-nome").value.trim() || leggiNome()).trim()
 function mostraQuiz(q) {
   if (!q) { $("quiz").hidden = true; quiz = null; clearInterval(timerQuiz); timerQuiz = null; return; }
   $("quiz").hidden = false;
-  $("quiz-numero").textContent = "Quiz · domanda " + q.numero;
+  const voce = q.modo === "voce";
+  $("quiz-numero").textContent = "Quiz · domanda " + q.numero + (voce ? " · a voce" : "");
+  $("quiz-opzioni").hidden = voce;
+  $("quiz-prenota").hidden = !voce || !q.aperta;
+  $("quiz-tempo").hidden = voce;
+  disegnaOrdine(voce ? q.prenotati || [] : []);
+  if (voce && q.aperta) {
+    if (!quiz || quiz.id !== q.id) {
+      quiz = q;
+      if (scarto === null || Date.now() - ultimaSincro > 60000) sincronizza();
+      $("quiz-nome").hidden = !!leggiNome();
+      $("quiz-totale").textContent = "";
+      $("quiz-prenota").disabled = !!quizRisposto[q.id];
+      $("quiz-prenota").textContent = quizRisposto[q.id] ? "Prenotato" : "PRENOTA!";
+      $("quiz-esito").className = "";
+      $("quiz-esito").textContent = quizRisposto[q.id] ? "" : "Sai il titolo? Premi e rispondi a voce!";
+    }
+    quiz = q;
+    return;
+  }
   if (q.aperta) {
     if (!quiz || quiz.id !== q.id) {
       quiz = q;
@@ -231,6 +262,51 @@ function mostraQuiz(q) {
     [...$("quiz-opzioni").children].forEach(b => b.disabled = true);
     $("quiz-tempo").firstElementChild.style.width = "0%";
     risultatoQuiz();
+  }
+}
+
+function disegnaOrdine(elenco) {
+  const ol = $("quiz-ordine");
+  ol.replaceChildren();
+  const tocca = elenco.find(p => p.stato === "attesa");
+  for (const p of elenco) {
+    const li = document.createElement("li");
+    li.textContent = p.nome + (p === tocca ? " · ha la parola" : p.stato === "sbagliato" ? " · sbagliato" : p.stato === "giusto" ? " · giusto!" : "");
+    if (p === tocca) li.className = "tocca"; else if (p.stato === "sbagliato") li.className = "sbagliato";
+    ol.append(li);
+  }
+}
+
+$("quiz-prenota").addEventListener("pointerdown", e => prenotaQuiz(e.timeStamp));
+async function prenotaQuiz(istantePagina) {
+  if (!quiz || quizRisposto[quiz.id]) return;
+  const nome = nomeQuiz();
+  if (!nome) { $("quiz-esito").textContent = "Scrivi il tuo nome qui sopra"; $("quiz-esito").className = "sbagliato"; $("quiz-nome").hidden = false; $("quiz-nome").focus(); return; }
+  salvaNome(nome);
+  const id = quiz.id;
+  quizRisposto[id] = true;
+  $("quiz-prenota").disabled = true;
+  $("quiz-prenota").textContent = "Prenotato";
+  $("quiz-esito").className = "";
+  $("quiz-esito").textContent = "Invio...";
+  if (scarto === null) await sincronizza();
+  try {
+    const d = await chiama("karaoke_quiz_prenota", { p_codice: CODICE, p_domanda: id, p_dispositivo: dispositivo(),
+                                                     p_nome: nome, p_istante_ms: oraServer(istantePagina) });
+    if (d.ok) {
+      $("quiz-esito").textContent = d.posizione <= 1 ? "Sei il primo! Preparati a rispondere" : "Prenotato! Sei il " + d.posizione + "°";
+      aggiornaStato();
+    } else {
+      $("quiz-esito").textContent = d.errore;
+      $("quiz-esito").className = "sbagliato";
+      if (d.errore.startsWith("Orologio")) { delete quizRisposto[id]; sincronizza(); $("quiz-prenota").disabled = false; $("quiz-prenota").textContent = "PRENOTA!"; }
+    }
+  } catch (e) {
+    delete quizRisposto[id];
+    $("quiz-prenota").disabled = false;
+    $("quiz-prenota").textContent = "PRENOTA!";
+    $("quiz-esito").textContent = "Connessione assente: premi di nuovo";
+    $("quiz-esito").className = "sbagliato";
   }
 }
 
@@ -278,7 +354,7 @@ async function risultatoQuiz() {
     if (!d || !d.ultima) return;
     const u = d.ultima;
     if (u.scelta == null) {
-      $("quiz-esito").textContent = "Non hai risposto. Era: " + u.titolo;
+      $("quiz-esito").textContent = "La canzone era: " + u.titolo;
       $("quiz-esito").className = "sbagliato";
     } else if (u.scelta === u.giusta) {
       $("quiz-esito").textContent = "Giusto! +" + u.punti + " punti";
