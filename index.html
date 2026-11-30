@@ -43,6 +43,15 @@
   #annulla { background:#2a2a34; color:var(--testo); }
   #esito { margin-top:12px; min-height:1.4em; font-weight:600; }
   #esito.ok { color:var(--oro); } #esito.errore { color:var(--rosso); }
+  #voto { border:2px solid var(--oro); text-align:center; }
+  #voto h2 { margin:4px 0 0; font-size:24px; color:var(--oro); }
+  #voto-titolo { color:var(--grigio); margin-top:2px; }
+  .stelle { display:flex; justify-content:center; gap:6px; margin:14px 0 6px; }
+  .stelle button { font-size:44px; line-height:1; background:none; border:0; color:#3a3a46; cursor:pointer;
+                   padding:4px; touch-action:manipulation; }
+  .stelle button.accesa { color:var(--oro); }
+  #voto-esito { min-height:1.4em; font-weight:600; }
+  #voto-esito.errore { color:var(--rosso); }
 </style>
 </head>
 <body>
@@ -55,6 +64,13 @@
     Questa serata è terminata o il QR code non è valido. Inquadra il QR code che vedi sullo schermo del locale.
   </div>
   <div id="serata" hidden>
+    <div id="voto" class="pannello" hidden>
+      <div class="etichetta">Vota l'esibizione</div>
+      <h2 id="voto-cantante"></h2>
+      <div id="voto-titolo"></div>
+      <div class="stelle" id="stelle" role="group" aria-label="Voto da 1 a 5 stelle"></div>
+      <div id="voto-esito" role="status"></div>
+    </div>
     <div class="pannello">
       <div class="etichetta">Sul palco</div>
       <div id="ora">...</div>
@@ -92,7 +108,68 @@ const CODICE = new URLSearchParams(location.search).get("s") || "";
 
 const $ = id => document.getElementById(id);
 const norma = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-let brani = [], scelto = null;
+let brani = [], scelto = null, votoId = null;
+
+function dispositivo() {
+  try {
+    let d = localStorage.getItem("dispositivo");
+    if (!d) {
+      d = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now());
+      localStorage.setItem("dispositivo", d);
+    }
+    return d;
+  } catch (e) {
+    return window._disp || (window._disp = String(Math.random()).slice(2) + Date.now());
+  }
+}
+function stelleDate(id) { try { return +localStorage.getItem("voto_" + id) || 0; } catch (e) { return 0; } }
+
+function accendi(n) {
+  [...$("stelle").children].forEach((b, i) => b.classList.toggle("accesa", i < n));
+}
+
+for (let i = 1; i <= 5; i++) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = "★";
+  b.setAttribute("aria-label", i + (i === 1 ? " stella" : " stelle"));
+  b.onclick = () => vota(i);
+  $("stelle").append(b);
+}
+
+function mostraVoto(v) {
+  if (!v) { $("voto").hidden = true; votoId = null; return; }
+  if (v.id !== votoId) {
+    votoId = v.id;
+    $("voto-cantante").textContent = v.cantante;
+    $("voto-titolo").textContent = v.titolo;
+    const date = stelleDate(v.id);
+    accendi(date);
+    $("voto-esito").className = "";
+    $("voto-esito").textContent = date ? "Hai dato " + date + (date === 1 ? " stella" : " stelle") + ". Puoi cambiare idea." : "Tocca le stelle per votare";
+  }
+  $("voto").hidden = false;
+}
+
+async function vota(n) {
+  if (!votoId) return;
+  accendi(n);
+  $("voto-esito").className = "";
+  $("voto-esito").textContent = "Invio...";
+  try {
+    const d = await chiama("karaoke_vota", { p_codice: CODICE, p_votazione: votoId, p_dispositivo: dispositivo(), p_stelle: n });
+    if (d.ok) {
+      try { localStorage.setItem("voto_" + votoId, n); } catch (e) {}
+      $("voto-esito").textContent = "Grazie! Hai dato " + n + (n === 1 ? " stella" : " stelle") + ". Puoi cambiare idea.";
+    } else {
+      $("voto-esito").textContent = d.errore;
+      $("voto-esito").className = "errore";
+    }
+  } catch (e) {
+    $("voto-esito").textContent = "Connessione assente: riprova.";
+    $("voto-esito").className = "errore";
+  }
+}
 
 async function chiama(funzione, dati) {
   const r = await fetch(SUPABASE + "/rest/v1/rpc/" + funzione, {
@@ -135,6 +212,7 @@ async function aggiornaStato() {
     $("serata").hidden = false;
     $("ora").textContent = d.ora ? d.ora.titolo + (d.ora.cantante ? " · " + d.ora.cantante : "") : "Nessuno, per ora";
     $("ferme").hidden = d.aperte;
+    mostraVoto(d.voto);
     $("riassunto").textContent = "In coda: " + d.coda.length;
     const ol = $("coda");
     ol.replaceChildren();
@@ -196,7 +274,7 @@ async function avvio() {
     setTimeout(avvio, 5000);
     return;
   }
-  setInterval(aggiornaStato, 8000);
+  setInterval(aggiornaStato, 4000);
 }
 
 $("cerca").addEventListener("input", disegna);
