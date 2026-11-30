@@ -119,7 +119,7 @@
     </div>
     <div id="quiz" class="pannello" hidden>
       <div class="etichetta" id="quiz-numero">Quiz</div>
-      <h2>Indovina la canzone!</h2>
+      <h2 id="quiz-titolo">Indovina la canzone!</h2>
       <div id="quiz-tempo"><div></div></div>
       <input id="quiz-nome" maxlength="30" placeholder="Il tuo nome per la classifica" autocomplete="given-name" hidden>
       <div id="quiz-opzioni"></div>
@@ -152,7 +152,7 @@
     <div id="vuoto" class="nota" hidden>Nessun brano trovato</div>
   </div>
   <div id="carico" class="nota">Caricamento...</div>
-  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 8</div>
+  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 10</div>
 </main>
 
 <div class="velo" id="velo" hidden>
@@ -173,7 +173,7 @@
 const SUPABASE = "https://sgumgpvqzpxmurkrdhpe.supabase.co";
 const CHIAVE = "sb_publishable_zLtOyAY2gjuGgNFK8shMuA_G_d5s2oz";
 const CODICE = new URLSearchParams(location.search).get("s") || "";
-const VERSIONE = 8;
+const VERSIONE = 10;
 
 // se il telefono mostra una copia vecchia della pagina, carica quella nuova
 async function controllaVersione() {
@@ -238,6 +238,8 @@ function mostraQuiz(q) {
   $("quiz").hidden = false;
   const voce = q.modo === "voce";
   $("quiz-numero").textContent = "Quiz · domanda " + q.numero + (voce ? " · a voce" : "");
+  if (q.aperta) $("quiz-titolo").textContent = q.testo || "Indovina la canzone!";
+  $("quiz-titolo").style.fontSize = q.testo ? "19px" : "";
   $("quiz-opzioni").hidden = voce;
   $("quiz-prenota").hidden = !voce || !q.aperta;
   $("quiz-tempo").hidden = voce;
@@ -278,6 +280,14 @@ function mostraQuiz(q) {
       timerQuiz = setInterval(aggiornaTempo, 250);
       aggiornaTempo();
     }
+  } else if (!q.svelata) {
+    quiz = null;
+    clearInterval(timerQuiz); timerQuiz = null;
+    [...$("quiz-opzioni").children].forEach(b => b.disabled = true);
+    $("quiz-prenota").hidden = true;
+    $("quiz-tempo").firstElementChild.style.width = "0%";
+    $("quiz-esito").className = "";
+    $("quiz-esito").textContent = "Tempo scaduto! Ascolta il presentatore: sta per svelare la risposta...";
   } else if (quizMostrato !== q.id) {
     quizMostrato = q.id;
     quiz = null;
