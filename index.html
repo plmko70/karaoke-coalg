@@ -46,11 +46,17 @@
   #voto { border:2px solid var(--oro); text-align:center; }
   #voto h2 { margin:4px 0 0; font-size:24px; color:var(--oro); }
   #voto-titolo { color:var(--grigio); margin-top:2px; }
+  .stelle[hidden], .sfidanti[hidden] { display:none; }
   .stelle { display:flex; justify-content:center; gap:6px; margin:14px 0 6px; }
   .stelle button { font-size:44px; line-height:1; background:none; border:0; color:#3a3a46; cursor:pointer;
                    padding:4px; touch-action:manipulation; }
   .stelle button.accesa { color:var(--oro); }
   #voto-esito { min-height:1.4em; font-weight:600; }
+  .sfidanti { display:flex; gap:10px; margin:14px 0 8px; }
+  .sfidanti button { flex:1; font-size:20px; font-weight:700; padding:22px 8px; border-radius:14px; border:3px solid transparent;
+                     color:#fff; cursor:pointer; touch-action:manipulation; overflow-wrap:anywhere; }
+  .sfidanti button:first-child { background:#a83a3a; } .sfidanti button:last-child { background:#2f6fd0; }
+  .sfidanti button.accesa { border-color:var(--oro); box-shadow:0 0 0 3px rgba(212,168,75,.35); }
   #voto-esito.errore { color:var(--rosso); }
 </style>
 </head>
@@ -69,6 +75,9 @@
       <h2 id="voto-cantante"></h2>
       <div id="voto-titolo"></div>
       <div class="stelle" id="stelle" role="group" aria-label="Voto da 1 a 5 stelle"></div>
+      <div class="sfidanti" id="sfidanti" role="group" aria-label="Chi ha vinto la Battle" hidden>
+        <button type="button" id="sfida1"></button><button type="button" id="sfida2"></button>
+      </div>
       <div id="voto-esito" role="status"></div>
     </div>
     <div class="pannello">
@@ -124,9 +133,18 @@ function dispositivo() {
 }
 function stelleDate(id) { try { return +localStorage.getItem("voto_" + id) || 0; } catch (e) { return 0; } }
 
+let tipoVoto = "stelle", nomiBattle = [];
 function accendi(n) {
   [...$("stelle").children].forEach((b, i) => b.classList.toggle("accesa", i < n));
+  $("sfida1").classList.toggle("accesa", tipoVoto === "battle" && n === 1);
+  $("sfida2").classList.toggle("accesa", tipoVoto === "battle" && n === 2);
 }
+function descrivi(n) {
+  if (tipoVoto === "battle") return "Hai votato " + nomiBattle[n - 1] + ". Puoi cambiare idea.";
+  return "Hai dato " + n + (n === 1 ? " stella" : " stelle") + ". Puoi cambiare idea.";
+}
+$("sfida1").onclick = () => vota(1);
+$("sfida2").onclick = () => vota(2);
 
 for (let i = 1; i <= 5; i++) {
   const b = document.createElement("button");
@@ -141,12 +159,19 @@ function mostraVoto(v) {
   if (!v) { $("voto").hidden = true; votoId = null; return; }
   if (v.id !== votoId) {
     votoId = v.id;
-    $("voto-cantante").textContent = v.cantante;
-    $("voto-titolo").textContent = v.titolo;
+    tipoVoto = v.tipo === "battle" ? "battle" : "stelle";
+    nomiBattle = v.opzioni || [];
+    const battle = tipoVoto === "battle";
+    document.querySelector("#voto .etichetta").textContent = battle ? "Battle! Chi ha vinto?" : "Vota l'esibizione";
+    $("voto-cantante").textContent = battle ? "" : v.cantante;
+    $("voto-titolo").textContent = battle ? "" : v.titolo;
+    $("stelle").hidden = battle;
+    $("sfidanti").hidden = !battle;
+    if (battle) { $("sfida1").textContent = nomiBattle[0]; $("sfida2").textContent = nomiBattle[1]; }
     const date = stelleDate(v.id);
     accendi(date);
     $("voto-esito").className = "";
-    $("voto-esito").textContent = date ? "Hai dato " + date + (date === 1 ? " stella" : " stelle") + ". Puoi cambiare idea." : "Tocca le stelle per votare";
+    $("voto-esito").textContent = date ? descrivi(date) : (battle ? "Tocca il nome di chi ha vinto" : "Tocca le stelle per votare");
   }
   $("voto").hidden = false;
 }
@@ -160,7 +185,7 @@ async function vota(n) {
     const d = await chiama("karaoke_vota", { p_codice: CODICE, p_votazione: votoId, p_dispositivo: dispositivo(), p_stelle: n });
     if (d.ok) {
       try { localStorage.setItem("voto_" + votoId, n); } catch (e) {}
-      $("voto-esito").textContent = "Grazie! Hai dato " + n + (n === 1 ? " stella" : " stelle") + ". Puoi cambiare idea.";
+      $("voto-esito").textContent = "Grazie! " + descrivi(n);
     } else {
       $("voto-esito").textContent = d.errore;
       $("voto-esito").className = "errore";
