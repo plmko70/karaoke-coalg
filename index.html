@@ -70,6 +70,19 @@
   #quiz-prenota[hidden] { display:none; }
   #quiz-ordine { margin:0 0 8px; padding-left:22px; color:var(--testo); }
   #quiz-ordine li.tocca { color:var(--oro); font-weight:700; }
+  #tombola { border:2px solid var(--oro); }
+  #tombola h2 { margin:4px 0 2px; font-size:22px; color:var(--oro); text-align:center; }
+  #tombola-info { text-align:center; color:var(--grigio); font-size:14px; }
+  #tombola-ultimo { text-align:center; font-weight:700; margin:6px 0 10px; min-height:1.4em; }
+  #tombola-nome { width:100%; font-size:17px; padding:12px; border-radius:10px; border:1px solid #33333d;
+                  background:#101016; color:var(--testo); margin:6px 0; }
+  .riga-tombola { display:grid; grid-template-columns:repeat(5, 1fr); gap:4px; margin-bottom:8px; }
+  .riga-tombola button { min-height:64px; font-size:11.5px; line-height:1.15; padding:4px 3px; border-radius:8px;
+                         border:1px solid #33333d; background:#101016; color:var(--testo); cursor:pointer;
+                         overflow-wrap:anywhere; touch-action:manipulation; }
+  .riga-tombola button.segnata { background:var(--oro); color:#1a1408; border-color:var(--oro); font-weight:700; }
+  #tombola-premi { text-align:center; font-weight:700; color:var(--oro); }
+  #tombola-vinto { text-align:center; font-size:22px; font-weight:800; color:#5ac878; min-height:0; }
   #quiz-ordine li.sbagliato { color:var(--grigio); text-decoration:line-through; }
   .stelle { display:flex; justify-content:center; gap:6px; margin:14px 0 6px; }
   .stelle button { font-size:44px; line-height:1; background:none; border:0; color:#3a3a46; cursor:pointer;
@@ -94,6 +107,16 @@
     Questa serata è terminata o il QR code non è valido. Inquadra il QR code che vedi sullo schermo del locale.
   </div>
   <div id="serata" hidden>
+    <div id="tombola" class="pannello" hidden>
+      <div class="etichetta" id="tombola-numero">Tombola musicale</div>
+      <h2>Tombola musicale</h2>
+      <div id="tombola-info"></div>
+      <div id="tombola-ultimo"></div>
+      <input id="tombola-nome" maxlength="30" placeholder="Il tuo nome per avere la cartella" autocomplete="given-name" hidden>
+      <div id="tombola-cartella"></div>
+      <div id="tombola-vinto"></div>
+      <div id="tombola-premi"></div>
+    </div>
     <div id="quiz" class="pannello" hidden>
       <div class="etichetta" id="quiz-numero">Quiz</div>
       <h2>Indovina la canzone!</h2>
@@ -129,7 +152,7 @@
     <div id="vuoto" class="nota" hidden>Nessun brano trovato</div>
   </div>
   <div id="carico" class="nota">Caricamento...</div>
-  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 6</div>
+  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 7</div>
 </main>
 
 <div class="velo" id="velo" hidden>
@@ -150,7 +173,7 @@
 const SUPABASE = "https://sgumgpvqzpxmurkrdhpe.supabase.co";
 const CHIAVE = "sb_publishable_zLtOyAY2gjuGgNFK8shMuA_G_d5s2oz";
 const CODICE = new URLSearchParams(location.search).get("s") || "";
-const VERSIONE = 6;
+const VERSIONE = 7;
 
 // se il telefono mostra una copia vecchia della pagina, carica quella nuova
 async function controllaVersione() {
@@ -307,6 +330,78 @@ async function prenotaQuiz(istantePagina) {
     $("quiz-prenota").textContent = "PRENOTA!";
     $("quiz-esito").textContent = "Connessione assente: premi di nuovo";
     $("quiz-esito").className = "sbagliato";
+  }
+}
+
+// --- tombola musicale
+let tombolaId = null, cartella = null, chiedoCartella = false;
+const PREMI_NOMI = ["AMBO", "TERNO", "QUATERNA", "CINQUINA", "TOMBOLA"];
+
+function mostraTombola(t) {
+  if (!t) { $("tombola").hidden = true; tombolaId = null; cartella = null; return; }
+  $("tombola").hidden = false;
+  const prossimo = t.livello < 5 ? "Si gioca per: " + PREMI_NOMI[t.livello] : "Partita finita!";
+  $("tombola-info").textContent = prossimo + " · estratti " + t.estratti;
+  $("tombola-ultimo").textContent = t.ascolto ? "Ascolta il brano... è nella tua cartella?"
+                                   : (t.ultimo ? "Ultimo estratto: " + t.ultimo : "Si comincia tra poco");
+  const premi = t.premi || [];
+  $("tombola-premi").textContent = premi.map(p => p.premio + ": " + p.nomi.join(", ")).join(" · ");
+  const mioNome = (cartella && cartella.nome || "").toLowerCase();
+  const vinti = premi.filter(p => p.nomi.some(n => n.toLowerCase() === mioNome)).map(p => p.premio);
+  $("tombola-vinto").textContent = mioNome && vinti.length ? "Hai vinto: " + vinti.join(", ") + "!" : "";
+  if (t.id !== tombolaId) { tombolaId = t.id; cartella = null; $("tombola-cartella").replaceChildren(); }
+  if (!cartella) caricaCartella();
+}
+
+async function caricaCartella() {
+  if (chiedoCartella) return;
+  const nome = ($("tombola-nome").value.trim() || leggiNome()).trim();
+  if (!nome) { $("tombola-nome").hidden = false; return; }
+  chiedoCartella = true;
+  try {
+    const d = await chiama("karaoke_tombola_cartella", { p_codice: CODICE, p_dispositivo: dispositivo(), p_nome: nome });
+    if (d.ok) {
+      salvaNome(nome);
+      $("tombola-nome").hidden = true;
+      cartella = d;
+      disegnaCartella();
+    }
+  } catch (e) {}
+  chiedoCartella = false;
+}
+$("tombola-nome").addEventListener("change", caricaCartella);
+$("tombola-nome").addEventListener("keydown", e => { if (e.key === "Enter") caricaCartella(); });
+
+function disegnaCartella() {
+  const box = $("tombola-cartella");
+  box.replaceChildren();
+  for (let r = 0; r < 3; r++) {
+    const riga = document.createElement("div");
+    riga.className = "riga-tombola";
+    for (let c = 0; c < 5; c++) {
+      const i = r * 5 + c;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = cartella.titoli[i];
+      b.classList.toggle("segnata", !!cartella.segnate[i]);
+      b.onclick = () => segna(i, b);
+      riga.append(b);
+    }
+    box.append(riga);
+  }
+}
+
+async function segna(i, b) {
+  const nuovo = !cartella.segnate[i];
+  cartella.segnate[i] = nuovo;
+  b.classList.toggle("segnata", nuovo);
+  try {
+    const d = await chiama("karaoke_tombola_segna", { p_codice: CODICE, p_dispositivo: dispositivo(), p_posizione: i, p_segna: nuovo });
+    if (!d.ok) throw new Error();
+    aggiornaStato();
+  } catch (e) {
+    cartella.segnate[i] = !nuovo;
+    b.classList.toggle("segnata", !nuovo);
   }
 }
 
@@ -471,6 +566,7 @@ async function aggiornaStato() {
     $("ferme").hidden = d.aperte;
     mostraVoto(d.voto);
     mostraQuiz(d.quiz);
+    mostraTombola(d.tombola);
     $("riassunto").textContent = "In coda: " + d.coda.length;
     const ol = $("coda");
     ol.replaceChildren();
