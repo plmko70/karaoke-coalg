@@ -47,6 +47,14 @@
   #voto h2 { margin:4px 0 0; font-size:24px; color:var(--oro); }
   #voto-titolo { color:var(--grigio); margin-top:2px; }
   .stelle[hidden], .sfidanti[hidden] { display:none; }
+  #apri-dedica { width:100%; font-size:17px; font-weight:700; padding:14px; border-radius:12px; border:0; margin:4px 0 8px;
+                 background:#7a3aa0; color:#fff; cursor:pointer; }
+  #apri-dedica[hidden], #dedica-brano[hidden] { display:none; }
+  .foglio textarea { width:100%; font:inherit; font-size:17px; padding:12px; border-radius:12px; border:1px solid #33333d;
+                     background:#101016; color:var(--testo); resize:none; }
+  #dedica-brano { margin-top:12px; padding-top:4px; border-top:1px solid #2a2a34; }
+  #esito-dedica { margin-top:12px; min-height:1.4em; font-weight:600; }
+  #esito-dedica.ok { color:var(--oro); } #esito-dedica.errore { color:var(--rosso); }
   #quiz { border:2px solid var(--oro); }
   #quiz h2 { margin:4px 0 2px; font-size:22px; color:var(--oro); text-align:center; }
   #quiz-tempo { height:8px; background:#2a2a34; border-radius:6px; overflow:hidden; margin:8px 0 12px; }
@@ -147,12 +155,13 @@
         <ol id="coda"></ol>
       </details>
     </div>
+    <button id="apri-dedica" type="button" hidden>💌 Fai una dedica</button>
     <input id="cerca" type="search" placeholder="Cerca titolo o artista" autocomplete="off" aria-label="Cerca un brano">
     <ul id="lista"></ul>
     <div id="vuoto" class="nota" hidden>Nessun brano trovato</div>
   </div>
   <div id="carico" class="nota">Caricamento...</div>
-  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 10</div>
+  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 11</div>
 </main>
 
 <div class="velo" id="velo" hidden>
@@ -161,6 +170,11 @@
     <h2 id="titolo"></h2>
     <label for="nome">Il tuo nome</label>
     <input id="nome" maxlength="30" autocomplete="given-name" placeholder="Come ti chiamiamo sul palco?">
+    <div id="dedica-brano" hidden>
+      <label for="brano-per">Vuoi dedicare questa canzone? (facoltativo)</label>
+      <input id="brano-per" maxlength="30" placeholder="Per chi?">
+      <textarea id="brano-msg" rows="2" maxlength="120" placeholder="Il tuo messaggio" style="margin-top:8px"></textarea>
+    </div>
     <div id="esito" role="status"></div>
     <div class="bottoni">
       <button id="annulla" type="button">Annulla</button>
@@ -169,11 +183,29 @@
   </div>
 </div>
 
+<div class="velo" id="velo-dedica" hidden>
+  <div class="foglio" role="dialog" aria-modal="true" aria-labelledby="titolo-dedica">
+    <div class="etichetta">Dedica</div>
+    <h2 id="titolo-dedica">Fai una dedica 💌</h2>
+    <label for="dedica-per">Per chi?</label>
+    <input id="dedica-per" maxlength="30" placeholder="Es. Giulia, il tavolo 4, gli sposi...">
+    <label for="dedica-msg">Messaggio (massimo 120 caratteri)</label>
+    <textarea id="dedica-msg" rows="3" maxlength="120" placeholder="Es. Buon compleanno!"></textarea>
+    <label for="dedica-da">Il tuo nome</label>
+    <input id="dedica-da" maxlength="30" autocomplete="given-name">
+    <div id="esito-dedica" role="status"></div>
+    <div class="bottoni">
+      <button id="annulla-dedica" type="button" style="background:#2a2a34;color:var(--testo)">Annulla</button>
+      <button id="invia-dedica" type="button" style="background:#7a3aa0;color:#fff">Invia</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const SUPABASE = "https://sgumgpvqzpxmurkrdhpe.supabase.co";
 const CHIAVE = "sb_publishable_zLtOyAY2gjuGgNFK8shMuA_G_d5s2oz";
 const CODICE = new URLSearchParams(location.search).get("s") || "";
-const VERSIONE = 10;
+const VERSIONE = 11;
 
 // se il telefono mostra una copia vecchia della pagina, carica quella nuova
 async function controllaVersione() {
@@ -192,7 +224,35 @@ setInterval(controllaVersione, 30000);
 
 const $ = id => document.getElementById(id);
 const norma = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-let brani = [], scelto = null, votoId = null;
+let brani = [], scelto = null, votoId = null, dedicheAttive = false;
+
+function apriDedica() {
+  $("dedica-da").value = leggiNome();
+  $("esito-dedica").textContent = ""; $("esito-dedica").className = "";
+  $("invia-dedica").disabled = false;
+  $("velo-dedica").hidden = false;
+  $("dedica-per").focus();
+}
+function chiudiDedica() { $("velo-dedica").hidden = true; }
+async function inviaDedica() {
+  const per = $("dedica-per").value.trim(), msg = $("dedica-msg").value.trim(), da = $("dedica-da").value.trim();
+  if (!per || !msg || !da) { $("esito-dedica").textContent = "Scrivi per chi è, il messaggio e il tuo nome."; $("esito-dedica").className = "errore"; return; }
+  salvaNome(da);
+  $("invia-dedica").disabled = true;
+  try {
+    const d = await chiama("karaoke_dedica", { p_codice: CODICE, p_dispositivo: dispositivo(), p_da: da, p_per: per, p_messaggio: msg, p_prenotazione: null });
+    if (d.ok) {
+      $("esito-dedica").textContent = "Inviata! Il presentatore la leggerà presto.";
+      $("esito-dedica").className = "ok";
+      $("dedica-per").value = ""; $("dedica-msg").value = "";
+      setTimeout(chiudiDedica, 2500);
+    } else {
+      $("esito-dedica").textContent = d.errore; $("esito-dedica").className = "errore"; $("invia-dedica").disabled = false;
+    }
+  } catch (e) {
+    $("esito-dedica").textContent = "Connessione assente: riprova."; $("esito-dedica").className = "errore"; $("invia-dedica").disabled = false;
+  }
+}
 
 function dispositivo() {
   try {
@@ -574,6 +634,8 @@ async function aggiornaStato() {
     $("serata").hidden = false;
     $("ora").textContent = d.ora ? d.ora.titolo + (d.ora.cantante ? " · " + d.ora.cantante : "") : "Nessuno, per ora";
     $("ferme").hidden = d.aperte;
+    dedicheAttive = !!d.dediche;
+    $("apri-dedica").hidden = !dedicheAttive;
     mostraVoto(d.voto);
     mostraQuiz(d.quiz);
     mostraTombola(d.tombola);
@@ -599,6 +661,8 @@ function apri(b) {
   $("esito").textContent = "";
   $("esito").className = "";
   $("conferma").disabled = false;
+  $("dedica-brano").hidden = !dedicheAttive;
+  $("brano-per").value = ""; $("brano-msg").value = "";
   $("velo").hidden = false;
   if (!$("nome").value) $("nome").focus();
 }
@@ -613,7 +677,16 @@ async function prenota() {
   try {
     const d = await chiama("karaoke_prenota", { p_codice: CODICE, p_numero: scelto.id, p_nome: nome });
     if (d.ok) {
-      $("esito").textContent = d.posizione <= 1 ? "Perfetto, sei il prossimo!" : "Prenotato! Sei il numero " + d.posizione + " in coda.";
+      const per = $("brano-per").value.trim(), msg = $("brano-msg").value.trim();
+      let extra = "";
+      if (dedicheAttive && per && msg) {
+        try {
+          const r = await chiama("karaoke_dedica", { p_codice: CODICE, p_dispositivo: dispositivo(), p_da: nome, p_per: per,
+                                                     p_messaggio: msg, p_prenotazione: d.id });
+          extra = r.ok ? " Dedica inviata al presentatore." : " (Dedica non inviata: " + r.errore + ")";
+        } catch (e) { extra = " (Dedica non inviata: connessione assente)"; }
+      }
+      $("esito").textContent = (d.posizione <= 1 ? "Perfetto, sei il prossimo!" : "Prenotato! Sei il numero " + d.posizione + " in coda.") + extra;
       $("esito").className = "ok";
       aggiornaStato();
       setTimeout(chiudi, 2500);
@@ -644,6 +717,10 @@ async function avvio() {
 }
 
 $("cerca").addEventListener("input", disegna);
+$("apri-dedica").onclick = apriDedica;
+$("annulla-dedica").onclick = chiudiDedica;
+$("invia-dedica").onclick = inviaDedica;
+$("velo-dedica").addEventListener("click", e => { if (e.target === $("velo-dedica")) chiudiDedica(); });
 $("annulla").onclick = chiudi;
 $("conferma").onclick = prenota;
 $("nome").addEventListener("keydown", e => { if (e.key === "Enter") prenota(); });
