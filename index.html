@@ -46,7 +46,11 @@
   #voto { border:2px solid var(--oro); text-align:center; }
   #voto h2 { margin:4px 0 0; font-size:24px; color:var(--oro); }
   #voto-titolo { color:var(--grigio); margin-top:2px; }
-  .stelle[hidden], .sfidanti[hidden] { display:none; }
+  .stelle[hidden], .sfidanti[hidden], .scelte[hidden] { display:none; }
+  .scelte { display:grid; gap:8px; margin:14px 0 8px; }
+  .scelte button { font-size:26px; font-weight:800; padding:16px 0; border-radius:12px; border:2px solid #33333d;
+                   background:#101016; color:var(--testo); cursor:pointer; touch-action:manipulation; }
+  .scelte button.accesa { background:var(--oro); color:#1a1408; border-color:var(--oro); }
   #apri-dedica { width:100%; font-size:17px; font-weight:700; padding:14px; border-radius:12px; border:0; margin:4px 0 8px;
                  background:#7a3aa0; color:#fff; cursor:pointer; }
   #apri-dedica[hidden], #dedica-brano[hidden] { display:none; }
@@ -141,6 +145,7 @@
       <h2 id="voto-cantante"></h2>
       <div id="voto-titolo"></div>
       <div class="stelle" id="stelle" role="group" aria-label="Voto da 1 a 5 stelle"></div>
+      <div class="scelte" id="scelte" hidden></div>
       <div class="sfidanti" id="sfidanti" role="group" aria-label="Chi ha vinto la Battle" hidden>
         <button type="button" id="sfida1"></button><button type="button" id="sfida2"></button>
       </div>
@@ -161,7 +166,7 @@
     <div id="vuoto" class="nota" hidden>Nessun brano trovato</div>
   </div>
   <div id="carico" class="nota">Caricamento...</div>
-  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 11</div>
+  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 12</div>
 </main>
 
 <div class="velo" id="velo" hidden>
@@ -205,7 +210,7 @@
 const SUPABASE = "https://sgumgpvqzpxmurkrdhpe.supabase.co";
 const CHIAVE = "sb_publishable_zLtOyAY2gjuGgNFK8shMuA_G_d5s2oz";
 const CODICE = new URLSearchParams(location.search).get("s") || "";
-const VERSIONE = 11;
+const VERSIONE = 12;
 
 // se il telefono mostra una copia vecchia della pagina, carica quella nuova
 async function controllaVersione() {
@@ -533,11 +538,14 @@ async function risultatoQuiz() {
 }
 function accendi(n) {
   [...$("stelle").children].forEach((b, i) => b.classList.toggle("accesa", i < n));
+  [...$("scelte").children].forEach((b, i) => b.classList.toggle("accesa", i + 1 === n));
   $("sfida1").classList.toggle("accesa", tipoVoto === "battle" && n === 1);
   $("sfida2").classList.toggle("accesa", tipoVoto === "battle" && n === 2);
 }
 function descrivi(n) {
   if (tipoVoto === "battle") return "Hai votato " + nomiBattle[n - 1] + ". Puoi cambiare idea.";
+  if (tipoVoto === "libero") return "Hai votato " + nomiBattle[n - 1] + ". Puoi cambiare idea.";
+  if (tipoVoto === "punteggio") return "Hai dato " + n + ". Puoi cambiare idea.";
   return "Hai dato " + n + (n === 1 ? " stella" : " stelle") + ". Puoi cambiare idea.";
 }
 $("sfida1").onclick = () => vota(1);
@@ -556,19 +564,32 @@ function mostraVoto(v) {
   if (!v) { $("voto").hidden = true; votoId = null; return; }
   if (v.id !== votoId) {
     votoId = v.id;
-    tipoVoto = v.tipo === "battle" ? "battle" : "stelle";
+    tipoVoto = ["battle", "libero", "punteggio"].includes(v.tipo) ? v.tipo : "stelle";
     nomiBattle = v.opzioni || [];
-    const battle = tipoVoto === "battle";
-    document.querySelector("#voto .etichetta").textContent = battle ? "Battle! Chi ha vinto?" : "Vota l'esibizione";
-    $("voto-cantante").textContent = battle ? "" : v.cantante;
-    $("voto-titolo").textContent = battle ? "" : v.titolo;
-    $("stelle").hidden = battle;
+    const battle = tipoVoto === "battle", libero = tipoVoto === "libero", punti = tipoVoto === "punteggio";
+    document.querySelector("#voto .etichetta").textContent =
+      battle ? "Battle! Chi ha vinto?" : libero ? "Votate! Ascolta il presentatore" : punti ? "Dai un voto da 1 a 10 a" : "Vota l'esibizione";
+    $("voto-cantante").textContent = battle || libero ? "" : v.cantante;
+    $("voto-titolo").textContent = battle || libero || punti ? "" : v.titolo;
+    $("stelle").hidden = battle || libero || punti;
     $("sfidanti").hidden = !battle;
+    $("scelte").hidden = !(libero || punti);
+    if (libero || punti) {
+      const box = $("scelte");
+      box.replaceChildren();
+      const voci = libero ? nomiBattle : Array.from({ length: 10 }, (_, i) => String(i + 1));
+      box.style.gridTemplateColumns = "repeat(" + (libero ? Math.min(voci.length, 3) : 5) + ", 1fr)";
+      voci.forEach((t, i) => {
+        const b = document.createElement("button");
+        b.type = "button"; b.textContent = t; b.onclick = () => vota(i + 1);
+        box.append(b);
+      });
+    }
     if (battle) { $("sfida1").textContent = nomiBattle[0]; $("sfida2").textContent = nomiBattle[1]; }
     const date = stelleDate(v.id);
     accendi(date);
     $("voto-esito").className = "";
-    $("voto-esito").textContent = date ? descrivi(date) : (battle ? "Tocca il nome di chi ha vinto" : "Tocca le stelle per votare");
+    $("voto-esito").textContent = date ? descrivi(date) : (battle ? "Tocca il nome di chi ha vinto" : libero ? "Tocca la tua scelta" : punti ? "Tocca il tuo voto" : "Tocca le stelle per votare");
   }
   $("voto").hidden = false;
 }
