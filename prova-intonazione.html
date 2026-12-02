@@ -31,7 +31,7 @@ input[type=range]{width:100%}
 </style>
 </head>
 <body>
-<h1>Prova intonazione · Coal G</h1>
+<h1>Prova intonazione · Coal G <span class="piccolo">v2</span></h1>
 
 <div class="box" id="avvio">
   <p>Pagina di prova: il telefono ascolta la tua voce e dice che nota canti. Niente viene registrato o inviato.</p>
@@ -203,7 +203,14 @@ $("bCanta").onclick=()=>{
   $("bCanta").disabled=true; $("bAscolta").disabled=true; $("stato").textContent='Canta "Fra Martino" seguendo le sillabe';
 };
 
+let suono=[], fineAscolto=null;
+function fermaAscolto(){
+  for(const o of suono){ try{o.stop();}catch(e){} }
+  suono=[]; clearTimeout(fineAscolto);
+  $("bAscolta").textContent="Ascolta"; $("bCanta").disabled=false;
+}
 $("bAscolta").onclick=()=>{
+  if(suono.length){ fermaAscolto(); return; }   // secondo tocco = ferma
   const t0=ctx.currentTime+0.2;
   for(const n of NOTE){
     const o=ctx.createOscillator(), g=ctx.createGain();
@@ -211,7 +218,10 @@ $("bAscolta").onclick=()=>{
     g.gain.setValueAtTime(0,t0+n.da); g.gain.linearRampToValueAtTime(.3,t0+n.da+.02);
     g.gain.setValueAtTime(.3,t0+n.a-.06); g.gain.linearRampToValueAtTime(0,t0+n.a-.01);
     o.connect(g).connect(ctx.destination); o.start(t0+n.da); o.stop(t0+n.a);
+    suono.push(o);
   }
+  $("bAscolta").textContent="■ Ferma"; $("bCanta").disabled=true;
+  fineAscolto=setTimeout(fermaAscolto,(DURATA+0.4)*1000);
 };
 </script>
 </body>
