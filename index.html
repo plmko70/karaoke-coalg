@@ -28,6 +28,19 @@
   ul#lista button { width:100%; text-align:left; background:transparent; color:var(--testo); border:0;
                     border-bottom:1px solid #22222b; padding:15px 4px; font-size:17px; cursor:pointer; }
   ul#lista button:active { background:#1d1d27; }
+  ul#lista .tit { display:block; font-weight:600; }
+  ul#lista .art { display:block; font-size:14px; color:var(--grigio); margin-top:2px; }
+  ul#lista .conta { float:right; color:var(--grigio); font-size:14px; margin-top:2px; }
+  #lettere { display:grid; grid-template-columns:repeat(6, 1fr); gap:8px; margin:14px 0 4px; }
+  #lettere button { font-size:20px; font-weight:700; padding:14px 0; border-radius:12px; border:1px solid #33333d;
+                    background:#101016; color:var(--oro); cursor:pointer; touch-action:manipulation; }
+  #lettere button:active { background:#1d1d27; }
+  #percorso { display:flex; align-items:center; gap:10px; margin:14px 0 0; }
+  #percorso button { background:#2a2a34; color:var(--testo); border:0; border-radius:10px; padding:9px 14px;
+                     font-size:15px; cursor:pointer; }
+  #percorso span { color:var(--oro); font-weight:700; font-size:18px; }
+  #percorso[hidden], #lettere[hidden] { display:none; }
+  #suggerimento { color:var(--grigio); font-size:14px; margin:14px 0 0; }
   .nota { color:var(--grigio); text-align:center; padding:24px 0; }
   .velo { position:fixed; inset:0; background:rgba(0,0,0,.7); display:flex; align-items:flex-end; justify-content:center; }
   .velo[hidden] { display:none; }
@@ -162,11 +175,14 @@
     </div>
     <button id="apri-dedica" type="button" hidden>💌 Fai una dedica</button>
     <input id="cerca" type="search" placeholder="Cerca titolo o artista" autocomplete="off" aria-label="Cerca un brano">
+    <div id="suggerimento">Cerca un brano, oppure sfoglia gli artisti per lettera:</div>
+    <div id="lettere"></div>
+    <div id="percorso" hidden><button id="indietro" type="button">‹ Indietro</button><span id="dove"></span></div>
     <ul id="lista"></ul>
     <div id="vuoto" class="nota" hidden>Nessun brano trovato</div>
   </div>
   <div id="carico" class="nota">Caricamento...</div>
-  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 12</div>
+  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 13</div>
 </main>
 
 <div class="velo" id="velo" hidden>
@@ -210,7 +226,7 @@
 const SUPABASE = "https://sgumgpvqzpxmurkrdhpe.supabase.co";
 const CHIAVE = "sb_publishable_zLtOyAY2gjuGgNFK8shMuA_G_d5s2oz";
 const CODICE = new URLSearchParams(location.search).get("s") || "";
-const VERSIONE = 12;
+const VERSIONE = 13;
 
 // se il telefono mostra una copia vecchia della pagina, carica quella nuova
 async function controllaVersione() {
@@ -627,23 +643,93 @@ async function chiama(funzione, dati) {
 function leggiNome() { try { return localStorage.getItem("nome") || ""; } catch (e) { return ""; } }
 function salvaNome(n) { try { localStorage.setItem("nome", n); } catch (e) {} }
 
+// ---- catalogo ordinato: ricerca, oppure lettera -> artista -> brani
+let vista = { lettera: null, artista: null };   // dove si trova chi sfoglia
+const MAX_RISULTATI = 60;
+
+function dividi(b) {   // "Artista - Titolo" -> { artista, canzone }
+  if (!b._art) {
+    const i = b.titolo.indexOf(" - ");
+    b._art = i > 0 ? b.titolo.slice(0, i).trim() : "Altri brani";
+    b._can = i > 0 ? b.titolo.slice(i + 3).trim() : b.titolo;
+  }
+  return b;
+}
+function letteraDi(artista) {
+  const c = norma(artista).charAt(0).toUpperCase();
+  return /[A-Z]/.test(c) ? c : "#";
+}
+const ordina = (a, b) => a.localeCompare(b, "it", { sensitivity: "base", numeric: true });
+
+function riga(testoGrande, testoPiccolo, conta, azione) {
+  const li = document.createElement("li");
+  const bt = document.createElement("button");
+  bt.type = "button";
+  if (conta) { const c = document.createElement("span"); c.className = "conta"; c.textContent = conta; bt.append(c); }
+  const t = document.createElement("span"); t.className = "tit"; t.textContent = testoGrande; bt.append(t);
+  if (testoPiccolo) { const a = document.createElement("span"); a.className = "art"; a.textContent = testoPiccolo; bt.append(a); }
+  bt.onclick = azione;
+  li.append(bt);
+  return li;
+}
+
 function disegna() {
+  brani.forEach(dividi);
   const q = norma($("cerca").value.trim());
   const lista = $("lista");
   lista.replaceChildren();
+  const lettere = $("lettere");
   let n = 0;
-  for (const b of brani) {
-    if (q && !norma(b.titolo).includes(q)) continue;
-    if (++n > 300) break;
-    const li = document.createElement("li");
-    const bt = document.createElement("button");
-    bt.type = "button";
-    bt.textContent = b.titolo;
-    bt.onclick = () => apri(b);
-    li.append(bt);
-    lista.append(li);
+
+  if (q) {   // ricerca: titolo o artista, al massimo MAX_RISULTATI righe
+    lettere.hidden = true; $("percorso").hidden = true; $("suggerimento").hidden = true;
+    const trovati = brani.filter(b => norma(b.titolo).includes(q))
+      .sort((a, b) => ordina(a._art, b._art) || ordina(a._can, b._can));
+    for (const b of trovati.slice(0, MAX_RISULTATI)) lista.append(riga(b._can, b._art, "", () => apri(b)));
+    n = trovati.length;
+    if (n > MAX_RISULTATI) {
+      const li = document.createElement("li"); li.className = "nota";
+      li.textContent = `Altri ${n - MAX_RISULTATI} brani: scrivi qualche lettera in più`;
+      lista.append(li);
+    }
+    $("vuoto").hidden = n > 0;
+    return;
   }
-  $("vuoto").hidden = n > 0;
+  $("vuoto").hidden = true;
+
+  if (!vista.lettera) {   // prima schermata: solo le lettere
+    $("suggerimento").hidden = false; $("percorso").hidden = true; lettere.hidden = false;
+    lettere.replaceChildren();
+    const presenti = [...new Set(brani.map(b => letteraDi(b._art)))].sort((a, b) => a === "#" ? 1 : b === "#" ? -1 : a.localeCompare(b));
+    for (const l of presenti) {
+      const bt = document.createElement("button");
+      bt.type = "button"; bt.textContent = l;
+      bt.onclick = () => { vista = { lettera: l, artista: null }; disegna(); window.scrollTo(0, $("cerca").offsetTop - 10); };
+      lettere.append(bt);
+    }
+    return;
+  }
+
+  lettere.hidden = true; $("suggerimento").hidden = true; $("percorso").hidden = false;
+  if (!vista.artista) {   // artisti della lettera, con il numero di brani
+    $("dove").textContent = vista.lettera === "#" ? "Altri" : "Lettera " + vista.lettera;
+    const conta = {};
+    for (const b of brani) if (letteraDi(b._art) === vista.lettera) conta[b._art] = (conta[b._art] || 0) + 1;
+    for (const a of Object.keys(conta).sort(ordina)) {
+      lista.append(riga(a, "", conta[a] === 1 ? "1 brano" : conta[a] + " brani",
+                        () => { vista.artista = a; disegna(); window.scrollTo(0, $("cerca").offsetTop - 10); }));
+    }
+    return;
+  }
+
+  $("dove").textContent = vista.artista;   // brani dell'artista
+  const suoi = brani.filter(b => b._art === vista.artista).sort((a, b) => ordina(a._can, b._can));
+  for (const b of suoi) lista.append(riga(b._can, "", "", () => apri(b)));
+}
+
+function indietro() {
+  if (vista.artista) vista.artista = null; else vista.lettera = null;
+  disegna();
 }
 
 async function aggiornaStato() {
@@ -738,6 +824,7 @@ async function avvio() {
 }
 
 $("cerca").addEventListener("input", disegna);
+$("indietro").onclick = indietro;
 $("apri-dedica").onclick = apriDedica;
 $("annulla-dedica").onclick = chiudiDedica;
 $("invia-dedica").onclick = inviaDedica;
