@@ -813,6 +813,8 @@ async function avvio() {
   const attiva = await aggiornaStato();
   if (attiva) {
     try { brani = await chiama("karaoke_brani", { p_codice: CODICE }); } catch (e) { brani = []; }
+    { const visti = new Set();   // lo stesso brano in più cartelle si mostra una volta sola
+      brani = brani.filter(b => { const k = norma(b.titolo); if (visti.has(k)) return false; visti.add(k); return true; }); }
     disegna();
   } else if (attiva === null) {
     setTimeout(avvio, 5000);
