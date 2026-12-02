@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Prova intonazione – Coal G</title>
+<style>
+:root{--sfondo:#0b0b0f;--pannello:#17171f;--testo:#f3efe6;--grigio:#9a97a3;--oro:#d4a84b;--rosso:#e06060;--verde:#5ac878}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sfondo);color:var(--testo);font-family:-apple-system,system-ui,Helvetica,Arial,sans-serif;padding:16px;max-width:520px;margin:auto}
+h1{font-size:20px;color:var(--oro);margin:4px 0 12px}
+.box{background:var(--pannello);border-radius:14px;padding:14px;margin-bottom:12px}
+button{background:var(--oro);color:#111;border:0;border-radius:12px;font-size:18px;font-weight:700;padding:14px;width:100%;margin:4px 0}
+button.sec{background:#2a2a34;color:var(--testo)}
+button:disabled{opacity:.4}
+.riga{display:flex;gap:8px}.riga>*{flex:1}
+.nota{font-size:64px;font-weight:800;text-align:center;line-height:1.1}
+.piccolo{color:var(--grigio);font-size:14px}
+.centro{text-align:center}
+.ago{position:relative;height:26px;background:#101016;border-radius:13px;margin:10px 0;overflow:hidden}
+.ago .zona{position:absolute;top:0;bottom:0;background:#1f3a26}
+.ago .punto{position:absolute;top:3px;width:20px;height:20px;border-radius:10px;background:var(--grigio);margin-left:-10px;transition:left .06s}
+.vol{position:relative;height:14px;background:#101016;border-radius:7px;overflow:hidden}
+.vol .liv{height:100%;width:0;background:var(--verde)}
+.vol .soglia{position:absolute;top:0;bottom:0;width:3px;background:var(--oro)}
+label{display:block;margin:10px 0 2px}
+input[type=range]{width:100%}
+.testo{font-size:26px;text-align:center;min-height:36px;color:var(--oro)}
+.grande{font-size:40px;font-weight:800;color:var(--oro)}
+.ok{color:var(--verde)}.no{color:var(--rosso)}
+</style>
+</head>
+<body>
+<h1>Prova intonazione · Coal G</h1>
+
+<div class="box" id="avvio">
+  <p>Pagina di prova: il telefono ascolta la tua voce e dice che nota canti. Niente viene registrato o inviato.</p>
+  <button id="bAvvia">Attiva il microfono</button>
+  <p class="piccolo" id="err"></p>
+</div>
+
+<div id="gioco" style="display:none">
+  <div class="box centro">
+    <div class="piccolo">Nota che senti</div>
+    <div class="nota" id="nota">–</div>
+    <div class="ago"><div class="zona" id="zona"></div><div class="punto" id="punto" style="left:50%"></div></div>
+    <div class="piccolo" id="diag">silenzio</div>
+  </div>
+
+  <div class="box">
+    <div class="piccolo centro" id="stato">Prova con la melodia di "Fra Martino"</div>
+    <div class="testo" id="sillaba"></div>
+    <div class="centro piccolo" id="bersaglio"></div>
+    <div class="centro grande" id="punti"></div>
+    <div class="centro piccolo" id="dettagli"></div>
+    <div class="riga">
+      <button class="sec" id="bAscolta">Ascolta</button>
+      <button id="bCanta">Canta</button>
+    </div>
+  </div>
+
+  <div class="box">
+    <div class="piccolo">Volume del microfono (la riga oro è la soglia)</div>
+    <div class="vol"><div class="liv" id="liv"></div><div class="soglia" id="sogliaV"></div></div>
+    <label>Soglia voce: <span id="tSoglia"></span> dB</label>
+    <input type="range" id="soglia" min="-65" max="-15" step="1" value="-42">
+    <label>Tolleranza: ± <span id="tToll"></span> centesimi di semitono</label>
+    <input type="range" id="toll" min="20" max="100" step="5" value="50">
+    <label>Ritardo ammesso: <span id="tRit"></span> ms</label>
+    <input type="range" id="rit" min="0" max="500" step="25" value="250">
+    <label><input type="checkbox" id="filtro"> Filtro rumore del telefono (riavvia il microfono)</label>
+  </div>
+  <p class="piccolo">Tieni il telefono a 10–20 cm dalla bocca. Prova anche a stare zitto con la musica alta: i secondi intonati non devono salire.</p>
+</div>
+
+<script>
+const NOMI=["Do","Do#","Re","Re#","Mi","Fa","Fa#","Sol","Sol#","La","La#","Si"];
+// Fra Martino (tradizionale), in Do. [nota MIDI, battiti, sillaba]
+const MELODIA=[[60,1,"Fra"],[62,1,"Mar"],[64,1,"ti"],[60,1,"no"],[60,1,"cam"],[62,1,"pa"],[64,1,"na"],[60,1,"ro"],
+[64,1,"dor"],[65,1,"mi"],[67,2,"tu?"],[64,1,"dor"],[65,1,"mi"],[67,2,"tu?"],
+[67,.5,"suo"],[69,.5,"na"],[67,.5,"le"],[65,.5,"cam"],[64,1,"pa"],[60,1,"ne"],
+[67,.5,"suo"],[69,.5,"na"],[67,.5,"le"],[65,.5,"cam"],[64,1,"pa"],[60,1,"ne"],
+[60,1,"din"],[55,1,"don"],[60,2,"dan"],[60,1,"din"],[55,1,"don"],[60,2,"dan"]];
+const BPM=100, BATTITO=60/BPM;
+let inizio=0; const NOTE=[]; for(const [m,b,s] of MELODIA){NOTE.push({m,s,da:inizio*BATTITO,a:(inizio+b)*BATTITO});inizio+=b;}
+const DURATA=inizio*BATTITO;
+
+let ctx=null, analizzatore=null, flusso=null, buf=null;
+let partenza=null, intonato=0, cantato=0, ultimoT=null, storia=[];
+const $=id=>document.getElementById(id);
+
+function aggiornaEtichette(){
+  $("tSoglia").textContent=$("soglia").value; $("tToll").textContent=$("toll").value; $("tRit").textContent=$("rit").value;
+  $("sogliaV").style.left=((+$("soglia").value+70)/70*100)+"%";
+  const z=+$("toll").value/100*50; $("zona").style.left=(50-z)+"%"; $("zona").style.width=(2*z)+"%";
+}
+["soglia","toll","rit"].forEach(i=>$(i).oninput=aggiornaEtichette); aggiornaEtichette();
+
+async function avviaMicrofono(){
+  if(flusso) flusso.getTracks().forEach(t=>t.stop());
+  const filtro=$("filtro").checked;
+  flusso=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:filtro,autoGainControl:false}});
+  const sorgente=ctx.createMediaStreamSource(flusso);
+  analizzatore=ctx.createAnalyser(); analizzatore.fftSize=2048;
+  sorgente.connect(analizzatore);
+  buf=new Float32Array(analizzatore.fftSize);
+}
+
+$("bAvvia").onclick=async()=>{
+  try{
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    await ctx.resume();
+    await avviaMicrofono();
+    $("avvio").style.display="none"; $("gioco").style.display="block";
+    try{ if(navigator.wakeLock) await navigator.wakeLock.request("screen"); }catch(e){}
+    ciclo();
+  }catch(e){ $("err").textContent="Microfono non disponibile: "+e.message; }
+};
+$("filtro").onchange=()=>{ if(ctx) avviaMicrofono(); };
+
+// McLeod Pitch Method
+function rileva(x, sr){
+  const W=1024, minT=Math.floor(sr/1100), maxT=Math.min(W-1,Math.ceil(sr/70));
+  let s=0; for(let i=0;i<x.length;i++) s+=x[i]*x[i];
+  const db=10*Math.log10(s/x.length+1e-12);
+  const n=new Float32Array(maxT+1);
+  for(let t=0;t<=maxT;t++){
+    let r=0,m=0; for(let j=0;j<W;j++){const a=x[j],b=x[j+t]; r+=a*b; m+=a*a+b*b;}
+    n[t]=m>0?2*r/m:0;
+  }
+  // massimi tra gli attraversamenti dello zero
+  const picchi=[]; let t=1; while(t<maxT && n[t]>0) t++;
+  while(t<maxT){
+    while(t<maxT && n[t]<=0) t++;
+    let best=-1,bt=0; while(t<maxT && n[t]>0){ if(n[t]>best){best=n[t];bt=t;} t++; }
+    if(best>0 && bt>=minT) picchi.push([bt,best]);
+  }
+  if(!picchi.length) return {db,chiaro:0};
+  const max=Math.max(...picchi.map(p=>p[1]));
+  const [bt,val]=picchi.find(p=>p[1]>=0.9*max);
+  const a=n[bt-1],b=n[bt],c=n[bt+1]; const d=(a-2*b+c); const sp=d? (a-c)/(2*d):0;
+  const f=sr/(bt+sp);
+  return {db,chiaro:val,f,midi:69+12*Math.log2(f/440)};
+}
+
+function distanzaOttava(m,obj){ let d=((m-obj)%12+12)%12; if(d>6) d-=12; return d; }
+
+function ciclo(){
+  analizzatore.getFloatTimeDomainData(buf);
+  const r=rileva(buf,ctx.sampleRate);
+  const ora=ctx.currentTime;
+  $("liv").style.width=Math.max(0,Math.min(100,(r.db+70)/70*100))+"%";
+  const voce = r.db>=+$("soglia").value && r.chiaro>0.8 && r.f>70 && r.f<1100;
+  let m=null;
+  if(voce){ storia.push(r.midi); if(storia.length>3) storia.shift(); m=[...storia].sort((a,b)=>a-b)[Math.floor(storia.length/2)]; }
+  else storia=[];
+  if(m!==null){
+    const vicina=Math.round(m), cent=(m-vicina)*100;
+    $("nota").textContent=NOMI[(vicina%12+12)%12];
+    $("diag").textContent=`${r.f.toFixed(0)} Hz · ${cent>=0?"+":""}${cent.toFixed(0)} cent · chiarezza ${r.chiaro.toFixed(2)}`;
+  }else{
+    $("nota").textContent="–";
+    $("diag").textContent= r.db<+$("soglia").value ? "silenzio (sotto la soglia)" : `suono poco chiaro (${(r.chiaro||0).toFixed(2)})`;
+  }
+
+  let colore="var(--grigio)", pos=50;
+  if(partenza!==null){
+    const t=ora-partenza, dt=ultimoT===null?0:Math.min(.1,ora-ultimoT); ultimoT=ora;
+    if(t<0){ $("sillaba").textContent=Math.ceil(-t); $("bersaglio").textContent=""; }
+    else if(t>DURATA+0.3){ fine(); }
+    else{
+      const att=NOTE.find(n=>t>=n.da&&t<n.a);
+      $("sillaba").textContent=att?att.s:"";
+      $("bersaglio").textContent=att?"nota giusta: "+NOMI[att.m%12]:"";
+      if(m!==null){
+        cantato+=dt;
+        const rit=+$("rit").value/1000, toll=+$("toll").value/100;
+        const candidate=NOTE.filter(n=>t>=n.da-0.05&&t<n.a+rit);
+        let migliore=null; for(const n of candidate){const d=distanzaOttava(m,n.m); if(migliore===null||Math.abs(d)<Math.abs(migliore)) migliore=d;}
+        if(migliore!==null){
+          pos=50+Math.max(-50,Math.min(50,migliore*50));
+          if(Math.abs(migliore)<=toll){ intonato+=dt; colore="var(--verde)"; } else colore="var(--rosso)";
+        }
+      }
+      $("punti").textContent=intonato.toFixed(1)+" s";
+      $("dettagli").textContent=`intonato · voce sentita ${cantato.toFixed(1)} s su ${DURATA.toFixed(1)} s`;
+    }
+  }else if(m!==null){ pos=50+(m-Math.round(m))*100; colore=Math.abs(m-Math.round(m))*100<=+$("toll").value?"var(--verde)":"var(--oro)"; }
+  $("punto").style.left=pos+"%"; $("punto").style.background=colore;
+  requestAnimationFrame(ciclo);
+}
+
+function fine(){
+  partenza=null; $("bCanta").disabled=false; $("bAscolta").disabled=false;
+  $("sillaba").textContent="Fine!"; $("bersaglio").textContent="";
+  const perc=cantato>0?Math.round(intonato/cantato*100):0;
+  $("punti").textContent=intonato.toFixed(1)+" s";
+  $("dettagli").innerHTML=`intonato su ${DURATA.toFixed(1)} s di brano<br>voce sentita ${cantato.toFixed(1)} s · intonato il ${perc}% del tempo cantato`;
+}
+
+$("bCanta").onclick=()=>{
+  intonato=0; cantato=0; ultimoT=null; partenza=ctx.currentTime+3;
+  $("bCanta").disabled=true; $("bAscolta").disabled=true; $("stato").textContent='Canta "Fra Martino" seguendo le sillabe';
+};
+
+$("bAscolta").onclick=()=>{
+  const t0=ctx.currentTime+0.2;
+  for(const n of NOTE){
+    const o=ctx.createOscillator(), g=ctx.createGain();
+    o.type="triangle"; o.frequency.value=440*Math.pow(2,(n.m-69)/12);
+    g.gain.setValueAtTime(0,t0+n.da); g.gain.linearRampToValueAtTime(.3,t0+n.da+.02);
+    g.gain.setValueAtTime(.3,t0+n.a-.06); g.gain.linearRampToValueAtTime(0,t0+n.a-.01);
+    o.connect(g).connect(ctx.destination); o.start(t0+n.da); o.stop(t0+n.a);
+  }
+};
+</script>
+</body>
+</html>
