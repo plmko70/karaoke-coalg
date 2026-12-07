@@ -74,7 +74,7 @@
   <!-- accesso -->
   <div id="accesso" class="pannello" hidden>
     <h2>Entra nella famiglia Coal G</h2>
-    <p>Scrivi la tua email: ti mandiamo un codice di 6 cifre.</p>
+    <p>Scrivi la tua email: ti mandiamo un codice per entrare.</p>
     <div id="passo-email">
       <input id="email" type="email" autocomplete="email" placeholder="La tua email">
       <button id="b-codice" class="oro">Mandami il codice</button>
@@ -85,7 +85,7 @@
     </div>
     <div id="passo-codice" hidden>
       <p>Abbiamo mandato il codice a <b id="email-mostrata"></b>. Guarda anche nella posta indesiderata.</p>
-      <input id="codice" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
+      <input id="codice" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="Codice">
       <button id="b-verifica" class="oro">Conferma</button>
       <button id="b-cambia" class="grigio">Cambia email</button>
     </div>
@@ -121,7 +121,7 @@
 
   <footer>
     <a href="/privacy.html" class="piccolo">Informativa sulla privacy</a>
-    <div class="piccolo" style="margin-top:6px">Coal G Events · app versione 1</div>
+    <div class="piccolo" style="margin-top:6px">Coal G Events · app versione 2</div>
   </footer>
 </main>
 
@@ -195,10 +195,11 @@ $("b-codice").onclick = async () => {
   $("passo-email").hidden = true; $("passo-codice").hidden = false; esito("esito-accesso", "");
   $("codice").focus();
 };
-$("codice").addEventListener("input", () => { if ($("codice").value.replace(/\D/g, "").length === 6) $("b-verifica").click(); });
+const CIFRE = 8;   // lunghezza del codice impostata su Supabase
+$("codice").addEventListener("input", () => { if ($("codice").value.replace(/\D/g, "").length === CIFRE) $("b-verifica").click(); });
 $("b-verifica").onclick = async () => {
   const token = $("codice").value.replace(/\D/g, "");
-  if (token.length !== 6) { esito("esito-accesso", "Il codice ha 6 cifre.", "errore"); return; }
+  if (token.length < 6) { esito("esito-accesso", "Scrivi tutte le cifre del codice.", "errore"); return; }
   $("b-verifica").disabled = true; esito("esito-accesso", "Controllo...");
   const { error } = await db.auth.verifyOtp({ email: emailInviata, token, type: "email" });
   $("b-verifica").disabled = false;
