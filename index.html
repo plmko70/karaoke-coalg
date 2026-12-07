@@ -120,6 +120,22 @@
   .sfidanti button:first-child { background:#a83a3a; } .sfidanti button:last-child { background:#2f6fd0; }
   .sfidanti button.accesa { border-color:var(--oro); box-shadow:0 0 0 3px rgba(212,168,75,.35); }
   #voto-esito.errore { color:var(--rosso); }
+  #into { border:2px solid var(--oro); text-align:center; }
+  #into h2 { margin:4px 0 2px; font-size:26px; color:var(--oro); letter-spacing:.04em; }
+  #into-nome { width:100%; font-size:17px; padding:12px; border-radius:10px; border:1px solid #33333d;
+               background:#101016; color:var(--testo); margin:10px 0 0; }
+  #into-partecipa { width:100%; font-size:20px; font-weight:800; padding:16px; border-radius:12px; border:0; margin:10px 0 4px;
+                    background:var(--oro); color:#1a1408; cursor:pointer; touch-action:manipulation; }
+  #into-partecipa[hidden], #into-nome[hidden], #into-gioco[hidden] { display:none; }
+  #into-conto { font-size:64px; font-weight:800; line-height:1.1; margin:6px 0; }
+  #into-secondi { font-size:44px; font-weight:800; color:var(--oro); }
+  #into-pallino { width:84px; height:84px; border-radius:50%; margin:8px auto; background:#3a3a46; transition:background .1s; }
+  #into-nota { color:var(--grigio); font-size:14px; min-height:1.3em; }
+  #into-msg { min-height:1.4em; font-weight:600; margin-top:6px; }
+  #into-msg.errore { color:var(--rosso); }
+  #into-classifica { list-style:none; padding:0; margin:8px 0 0; }
+  #into-classifica li { padding:4px 0; font-size:17px; }
+  #into-classifica li.primo { color:var(--oro); font-weight:800; font-size:20px; }
 </style>
 </head>
 <body>
@@ -141,6 +157,22 @@
       <div id="tombola-cartella"></div>
       <div id="tombola-vinto"></div>
       <div id="tombola-premi"></div>
+    </div>
+    <div id="into" class="pannello" hidden>
+      <div class="etichetta">Gioco per tutti</div>
+      <h2>INTONATI!</h2>
+      <div id="into-info"></div>
+      <input id="into-nome" maxlength="30" placeholder="Il tuo nome" autocomplete="given-name" hidden>
+      <button id="into-partecipa" type="button" hidden>PARTECIPA 🎤</button>
+      <div id="into-gioco" hidden>
+        <div id="into-conto"></div>
+        <div id="into-pallino"></div>
+        <div id="into-nota"></div>
+        <div id="into-secondi">0 s</div>
+        <div class="etichetta">secondi intonati</div>
+      </div>
+      <ol id="into-classifica"></ol>
+      <div id="into-msg" role="status"></div>
     </div>
     <div id="quiz" class="pannello" hidden>
       <div class="etichetta" id="quiz-numero">Quiz</div>
@@ -182,7 +214,7 @@
     <div id="vuoto" class="nota" hidden>Nessun brano trovato</div>
   </div>
   <div id="carico" class="nota">Caricamento...</div>
-  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 13</div>
+  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 14</div>
 </main>
 
 <div class="velo" id="velo" hidden>
@@ -226,7 +258,7 @@
 const SUPABASE = "https://sgumgpvqzpxmurkrdhpe.supabase.co";
 const CHIAVE = "sb_publishable_zLtOyAY2gjuGgNFK8shMuA_G_d5s2oz";
 const CODICE = new URLSearchParams(location.search).get("s") || "";
-const VERSIONE = 13;
+const VERSIONE = 14;
 
 // se il telefono mostra una copia vecchia della pagina, carica quella nuova
 async function controllaVersione() {
@@ -630,6 +662,183 @@ async function vota(n) {
   }
 }
 
+// ---- INTONATI!: tutti cantano col telefono; vince chi resta intonato più a lungo
+const NOMI_NOTE = ["Do","Do#","Re","Re#","Mi","Fa","Fa#","Sol","Sol#","La","La#","Si"];
+let into = null, intoMic = null, intoNote = null, intoSec = 0, intoUltimo = null, intoInviati = 0,
+    intoStoria = [], intoInvio = false, intoFinale = null, intoSveglia = null;
+
+function intoIscritto(id) { try { return localStorage.getItem("into_" + id) === "1"; } catch (e) { return !!window["into_" + id]; } }
+function intoSegna(id) { try { localStorage.setItem("into_" + id, "1"); } catch (e) { window["into_" + id] = true; } }
+
+function fermaMicrofono() {
+  if (!intoMic) return;
+  try { intoMic.flusso.getTracks().forEach(t => t.stop()); intoMic.ctx.close(); } catch (e) {}
+  intoMic = null;
+  try { intoSveglia && intoSveglia.release(); } catch (e) {}
+  intoSveglia = null;
+}
+
+async function avviaMicrofono(filtro) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  await ctx.resume();
+  const flusso = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: !!filtro, autoGainControl: false } });
+  const an = ctx.createAnalyser(); an.fftSize = 2048;
+  ctx.createMediaStreamSource(flusso).connect(an);
+  intoMic = { ctx, flusso, an, buf: new Float32Array(an.fftSize), gara: into.id };
+  try { if (navigator.wakeLock) intoSveglia = await navigator.wakeLock.request("screen"); } catch (e) {}
+  requestAnimationFrame(cicloIntonati);
+}
+
+// riconoscimento della nota (McLeod), lo stesso della pagina di prova
+function rilevaNota(x, sr) {
+  const W = 1024, minT = Math.floor(sr / 1100), maxT = Math.min(W - 1, Math.ceil(sr / 70));
+  let s = 0; for (let i = 0; i < x.length; i++) s += x[i] * x[i];
+  const db = 10 * Math.log10(s / x.length + 1e-12);
+  const n = new Float32Array(maxT + 1);
+  for (let t = 0; t <= maxT; t++) {
+    let r = 0, m = 0; for (let j = 0; j < W; j++) { const a = x[j], b = x[j + t]; r += a * b; m += a * a + b * b; }
+    n[t] = m > 0 ? 2 * r / m : 0;
+  }
+  const picchi = []; let t = 1; while (t < maxT && n[t] > 0) t++;
+  while (t < maxT) {
+    while (t < maxT && n[t] <= 0) t++;
+    let best = -1, bt = 0; while (t < maxT && n[t] > 0) { if (n[t] > best) { best = n[t]; bt = t; } t++; }
+    if (best > 0 && bt >= minT) picchi.push([bt, best]);
+  }
+  if (!picchi.length) return { db, chiaro: 0 };
+  const max = Math.max(...picchi.map(p => p[1]));
+  const [bt, val] = picchi.find(p => p[1] >= 0.9 * max);
+  const a = n[bt - 1], b = n[bt], c = n[bt + 1]; const d = a - 2 * b + c; const sp = d ? (a - c) / (2 * d) : 0;
+  const f = sr / (bt + sp);
+  return { db, chiaro: val, f, midi: 69 + 12 * Math.log2(f / 440) };
+}
+function distOttava(m, obj) { let d = ((m - obj) % 12 + 12) % 12; if (d > 6) d -= 12; return d; }
+
+function cicloIntonati() {
+  if (!intoMic || !into) return;
+  const regole = into.regole || {};
+  const soglia = regole.soglia ?? -42, toll = (regole.toll ?? 50) / 100, rit = (regole.rit ?? 250) / 1000;
+  intoMic.an.getFloatTimeDomainData(intoMic.buf);
+  const r = rilevaNota(intoMic.buf, intoMic.ctx.sampleRate);
+  const voce = r.db >= soglia && r.chiaro > 0.8 && r.f > 70 && r.f < 1100;
+  let m = null;
+  if (voce) { intoStoria.push(r.midi); if (intoStoria.length > 3) intoStoria.shift(); m = [...intoStoria].sort((a, b) => a - b)[Math.floor(intoStoria.length / 2)]; }
+  else intoStoria = [];
+  let colore = "#3a3a46";
+  const adesso = performance.now();
+  $("into-nota").textContent = m !== null ? "senti: " + NOMI_NOTE[(Math.round(m) % 12 + 12) % 12] : (voce ? "" : "...");
+  if (into.fase === "canto" && intoNote && scarto !== null) {
+    const pos = (oraServer() - intoNote.inizio_ms) / 1000 * (intoNote.velocita || 1);
+    const dt = intoUltimo === null ? 0 : Math.min(0.1, (adesso - intoUltimo) / 1000);
+    if (pos < 0) {
+      $("into-conto").textContent = Math.ceil(-pos / (intoNote.velocita || 1));
+    } else {
+      $("into-conto").textContent = "CANTA!";
+      if (m !== null) {
+        let migliore = null;
+        for (const n of intoNote.note) {
+          if (n[0] - 0.05 > pos) break;
+          if (pos < n[1] + rit) { const d = distOttava(m, n[2]); if (migliore === null || Math.abs(d) < Math.abs(migliore)) migliore = d; }
+        }
+        if (migliore !== null) {
+          if (Math.abs(migliore) <= toll) { intoSec += dt; colore = "#5ac878"; } else colore = "#e06060";
+        }
+      }
+    }
+    $("into-secondi").textContent = Math.floor(intoSec) + " s";
+    if (Date.now() - intoInviati > 2000) inviaPunti();
+  }
+  intoUltimo = adesso;
+  $("into-pallino").style.background = colore;
+  requestAnimationFrame(cicloIntonati);
+}
+
+async function inviaPunti() {
+  if (intoInvio || !into) return;
+  intoInvio = true; intoInviati = Date.now();
+  try { await chiama("karaoke_intonati_punti", { p_codice: CODICE, p_gara: into.id, p_dispositivo: dispositivo(), p_secondi: intoSec }); }
+  catch (e) {}
+  intoInvio = false;
+}
+
+async function partecipa() {
+  const nome = ($("into-nome").value.trim() || leggiNome()).trim();
+  if (!nome) { $("into-msg").textContent = "Scrivi il tuo nome."; $("into-msg").className = "errore"; return; }
+  salvaNome(nome);
+  $("into-partecipa").disabled = true;
+  $("into-msg").textContent = ""; $("into-msg").className = "";
+  try {
+    if (!intoMic) await avviaMicrofono((into.regole || {}).filtro);
+  } catch (e) {
+    $("into-msg").textContent = "Il microfono non si è attivato: dai il permesso al browser e riprova.";
+    $("into-msg").className = "errore"; $("into-partecipa").disabled = false; return;
+  }
+  try {
+    const r = await chiama("karaoke_intonati_iscrivi", { p_codice: CODICE, p_gara: into.id, p_dispositivo: dispositivo(), p_nome: nome });
+    if (!r.ok) { $("into-msg").textContent = r.errore; $("into-msg").className = "errore"; $("into-partecipa").disabled = false; return; }
+    intoSegna(into.id);
+    if (scarto === null || Date.now() - ultimaSincro > 60000) sincronizza();
+    mostraIntonati(into);
+  } catch (e) {
+    $("into-msg").textContent = "Connessione assente: riprova."; $("into-msg").className = "errore"; $("into-partecipa").disabled = false;
+  }
+}
+
+function mostraIntonati(g) {
+  if (!g) {
+    if (into) { $("into").hidden = true; fermaMicrofono(); }
+    into = null; return;
+  }
+  if (!into || into.id !== g.id) {   // gara nuova: si riparte da zero
+    fermaMicrofono(); intoNote = null; intoSec = 0; intoUltimo = null; intoFinale = null;
+    $("into-partecipa").disabled = false; $("into-msg").textContent = "";
+  }
+  into = g;
+  $("into").hidden = false;
+  const iscritto = intoIscritto(g.id);
+  const puoEntrare = g.fase === "iscrizioni" || g.fase === "canto";
+  const serveMic = iscritto && !intoMic && puoEntrare;
+  $("into-nome").hidden = iscritto || !puoEntrare;
+  if (!$("into-nome").hidden && !$("into-nome").value) $("into-nome").value = leggiNome();
+  $("into-partecipa").hidden = !(puoEntrare && (!iscritto || serveMic));
+  $("into-partecipa").textContent = serveMic ? "RIATTIVA IL MICROFONO 🎤" : "PARTECIPA 🎤";
+  $("into-gioco").hidden = !(iscritto && intoMic && puoEntrare);
+  $("into-classifica").replaceChildren();
+  if (g.fase === "iscrizioni") {
+    $("into-info").textContent = iscritto
+      ? "Sei in gara! Tieni il telefono a 10–20 cm dalla bocca e non chiudere questa pagina. Il testo è sulla TV."
+      : "Cantiamo tutti \"" + g.titolo + "\": ognuno col suo telefono. Vince chi resta intonato più a lungo!";
+    $("into-conto").textContent = "Aspetta il VIA...";
+  } else if (g.fase === "canto") {
+    $("into-info").textContent = iscritto ? "Canta seguendo il testo sulla TV. Verde = intonato." : "La gara è partita: puoi ancora entrare!";
+    if (iscritto && !intoNote) {
+      chiama("karaoke_intonati_note", { p_codice: CODICE, p_gara: g.id }).then(n => { if (n && into && into.id === g.id) intoNote = n; }).catch(() => {});
+      if (scarto === null) sincronizza();
+    }
+  } else if (g.fase === "finita") {
+    if (iscritto && intoFinale !== g.id) {   // ultimo invio dei secondi, anche se ce n'era uno in corso
+      intoFinale = g.id; fermaMicrofono();
+      const dati = { p_codice: CODICE, p_gara: g.id, p_dispositivo: dispositivo(), p_secondi: intoSec };
+      chiama("karaoke_intonati_punti", dati).catch(() => setTimeout(() => chiama("karaoke_intonati_punti", dati).catch(() => {}), 1500));
+    }
+    $("into-info").textContent = iscritto ? "Fine! Hai fatto " + Math.floor(intoSec) + " secondi intonati. Guarda la TV: tra poco i vincitori!" : "Brano finito: tra poco i vincitori sulla TV!";
+  } else if (g.fase === "svelata") {
+    fermaMicrofono();
+    const cl = g.classifica || [];
+    const massimo = cl.length ? cl[0].secondi : 0;
+    $("into-info").textContent = massimo > 0 ? (cl.filter(x => x.secondi === massimo).length > 1 ? "Vincono a pari merito:" : "Vince:") : "Nessuno è rimasto intonato... si riprova!";
+    for (const x of cl) {
+      if (massimo <= 0) break;
+      const li = document.createElement("li");
+      li.textContent = x.nome + " · " + x.secondi + " s";
+      if (x.secondi === massimo) li.className = "primo";
+      $("into-classifica").append(li);
+    }
+    $("into-msg").textContent = iscritto ? "Il tuo risultato: " + Math.floor(intoSec) + " secondi intonati" : "";
+    $("into-msg").className = "";
+  }
+}
+
 async function chiama(funzione, dati) {
   const r = await fetch(SUPABASE + "/rest/v1/rpc/" + funzione, {
     method: "POST",
@@ -746,6 +955,7 @@ async function aggiornaStato() {
     mostraVoto(d.voto);
     mostraQuiz(d.quiz);
     mostraTombola(d.tombola);
+    mostraIntonati(d.intonati);
     $("riassunto").textContent = "In coda: " + d.coda.length;
     const ol = $("coda");
     ol.replaceChildren();
@@ -821,7 +1031,7 @@ async function avvio() {
     return;
   }
   (function giro() {
-    aggiornaStato().finally(() => setTimeout(giro, quiz ? 2000 : 4000));
+    aggiornaStato().finally(() => setTimeout(giro, quiz || into ? 2000 : 4000));
   })();
 }
 
@@ -833,6 +1043,7 @@ $("invia-dedica").onclick = inviaDedica;
 $("velo-dedica").addEventListener("click", e => { if (e.target === $("velo-dedica")) chiudiDedica(); });
 $("annulla").onclick = chiudi;
 $("conferma").onclick = prenota;
+$("into-partecipa").onclick = partecipa;
 $("nome").addEventListener("keydown", e => { if (e.key === "Enter") prenota(); });
 $("velo").addEventListener("click", e => { if (e.target === $("velo")) chiudi(); });
 avvio();
