@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0b0b0f">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icone/apple-touch-icon.png">
 <title>Karaoke Coal G - Prenota il tuo brano</title>
 <style>
   :root { --sfondo:#0b0b0f; --pannello:#17171f; --oro:#d4a84b; --testo:#f3efe6; --grigio:#9a97a3; --rosso:#e06060; }
@@ -120,6 +122,9 @@
   .sfidanti button:first-child { background:#a83a3a; } .sfidanti button:last-child { background:#2f6fd0; }
   .sfidanti button.accesa { border-color:var(--oro); box-shadow:0 0 0 3px rgba(212,168,75,.35); }
   #voto-esito.errore { color:var(--rosso); }
+  .scarica-app[hidden] { display:none; }
+  .scarica-app { display:block; text-align:center; margin:8px 0 2px; padding:11px; border-radius:12px; border:1px dashed #5a4a22;
+                 color:var(--oro); text-decoration:none; font-weight:600; font-size:15px; }
   #into { border:2px solid var(--oro); text-align:center; }
   #into h2 { margin:4px 0 2px; font-size:26px; color:var(--oro); letter-spacing:.04em; }
   #into-nome { width:100%; font-size:17px; padding:12px; border-radius:10px; border:1px solid #33333d;
@@ -214,7 +219,7 @@
     <div id="vuoto" class="nota" hidden>Nessun brano trovato</div>
   </div>
   <div id="carico" class="nota">Caricamento...</div>
-  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 14</div>
+  <div class="nota" style="font-size:12px;padding:8px 0 0">Coal G Events · versione 15</div>
 </main>
 
 <div class="velo" id="velo" hidden>
@@ -258,7 +263,7 @@
 const SUPABASE = "https://sgumgpvqzpxmurkrdhpe.supabase.co";
 const CHIAVE = "sb_publishable_zLtOyAY2gjuGgNFK8shMuA_G_d5s2oz";
 const CODICE = new URLSearchParams(location.search).get("s") || "";
-const VERSIONE = 14;
+const VERSIONE = 15;
 
 // se il telefono mostra una copia vecchia della pagina, carica quella nuova
 async function controllaVersione() {
@@ -1046,6 +1051,23 @@ $("conferma").onclick = prenota;
 $("into-partecipa").onclick = partecipa;
 $("nome").addEventListener("keydown", e => { if (e.key === "Enter") prenota(); });
 $("velo").addEventListener("click", e => { if (e.target === $("velo")) chiudi(); });
+// ---- tasto "Scarica l'app" sotto ogni richiesta del nome (non serve a chi l'ha già)
+(function () {
+  let registrato = false;
+  try { registrato = localStorage.getItem("app_registrato") === "1"; if (CODICE) localStorage.setItem("ultima_serata", CODICE); } catch (e) {}
+  const installata = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (registrato || installata) return;
+  for (const id of ["nome", "quiz-nome", "tombola-nome", "into-nome", "dedica-da"]) {
+    const campo = $(id);
+    if (!campo) continue;
+    const a = document.createElement("a");
+    a.className = "scarica-app";
+    a.href = "/app.html?da=" + encodeURIComponent(CODICE);
+    a.textContent = "📲 Scarica l'app per stare sempre con noi";
+    campo.after(a);
+    setInterval(() => { a.hidden = campo.hidden || !campo.offsetParent; }, 800);   // solo quando si vede la richiesta del nome
+  }
+})();
 avvio();
 </script>
 </body>

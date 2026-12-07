@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b0b0f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Coal G">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icone/apple-touch-icon.png">
+<title>Coal G Events</title>
+<style>
+  :root { --sfondo:#0b0b0f; --pannello:#17171f; --oro:#d4a84b; --testo:#f3efe6; --grigio:#9a97a3; --rosso:#e06060; --verde:#5ac878; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--sfondo); color:var(--testo); font:16px/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+         padding-top:env(safe-area-inset-top); }
+  header { text-align:center; padding:22px 16px 6px; }
+  header img { max-width:160px; max-height:120px; }
+  main { padding:0 16px 40px; max-width:520px; margin:0 auto; }
+  .pannello { background:var(--pannello); border-radius:14px; padding:16px; margin:14px 0; }
+  .pannello[hidden], [hidden] { display:none !important; }
+  h1 { font-size:22px; color:var(--oro); text-align:center; margin:8px 0 0; }
+  h2 { font-size:19px; margin:0 0 6px; color:var(--oro); }
+  p { margin:6px 0; }
+  .piccolo { font-size:13px; color:var(--grigio); }
+  input[type=email], input[type=text], input[inputmode=numeric] { width:100%; font-size:18px; padding:14px; border-radius:12px;
+         border:1px solid #33333d; background:#101016; color:var(--testo); margin:8px 0; }
+  input[inputmode=numeric] { letter-spacing:.4em; text-align:center; font-size:26px; font-weight:700; }
+  button { width:100%; font-size:17px; font-weight:700; padding:15px; border-radius:12px; border:0; cursor:pointer; margin-top:8px;
+           touch-action:manipulation; }
+  .oro { background:var(--oro); color:#1a1408; }
+  .grigio { background:#2a2a34; color:var(--testo); }
+  .google { background:#fff; color:#1f1f1f; display:flex; align-items:center; justify-content:center; gap:10px; }
+  .rosso { background:transparent; color:var(--rosso); border:1px solid #5a2a2a; font-weight:600; }
+  button:disabled { opacity:.5; }
+  .oppure { text-align:center; color:var(--grigio); font-size:13px; margin:14px 0 4px; }
+  .consenso { display:flex; gap:12px; align-items:flex-start; margin:14px 0 4px; font-size:15px; }
+  .consenso input { width:24px; height:24px; margin-top:2px; flex:none; accent-color:var(--oro); }
+  .esito { min-height:1.4em; font-weight:600; margin-top:8px; }
+  .esito.errore { color:var(--rosso); } .esito.ok { color:var(--verde); }
+  a { color:var(--oro); }
+  .passi { margin:8px 0 0; padding-left:22px; }
+  .passi li { margin:6px 0; }
+  .icona-condividi { display:inline-block; border:1px solid var(--grigio); border-radius:4px; padding:0 5px; font-size:13px; }
+  footer { text-align:center; padding:10px 0 30px; }
+</style>
+</head>
+<body>
+<header>
+  <img src="/logo.png" alt="Coal G Events">
+  <h1>Stai sempre con noi</h1>
+</header>
+<main>
+
+  <!-- installazione -->
+  <div id="installa" class="pannello" hidden>
+    <h2>📲 Metti Coal G sul telefono</h2>
+    <p>Un'icona sulla schermata Home: ritrovi le serate, il karaoke e i giochi con un tocco.</p>
+    <button id="b-installa" class="oro" hidden>Installa l'app</button>
+    <div id="passi-iphone" hidden>
+      <ol class="passi">
+        <li>Apri questa pagina con <b>Safari</b></li>
+        <li>Tocca <span class="icona-condividi">⬆</span> <b>Condividi</b> (in basso)</li>
+        <li>Scorri e tocca <b>Aggiungi alla schermata Home</b>, poi <b>Aggiungi</b></li>
+      </ol>
+    </div>
+    <div id="passi-altro" hidden>
+      <p class="piccolo">Apri il menu del browser (⋮) e tocca <b>Installa app</b> o <b>Aggiungi a schermata Home</b>.</p>
+    </div>
+  </div>
+
+  <!-- accesso -->
+  <div id="accesso" class="pannello" hidden>
+    <h2>Entra nella famiglia Coal G</h2>
+    <p>Scrivi la tua email: ti mandiamo un codice di 6 cifre.</p>
+    <div id="passo-email">
+      <input id="email" type="email" autocomplete="email" placeholder="La tua email">
+      <button id="b-codice" class="oro">Mandami il codice</button>
+      <div id="blocco-google" hidden>
+        <div class="oppure">oppure</div>
+        <button id="b-google" class="google"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M45 24.5c0-1.6-.1-2.8-.4-4H24v7.5h11.9c-.5 3-2.6 5.6-5.6 7.3l8.6 6.7C43.1 37.6 45 31.6 45 24.5z"/><path fill="#34A853" d="M24 46c5.9 0 10.9-2 14.5-5.4l-8.6-6.7c-2.3 1.6-5.3 2.6-8.4 2.6-6.4 0-11.9-4.3-13.8-10.2l-8.9 6.9C6.6 40.4 14.7 46 24 46z"/><path fill="#FBBC05" d="M10.2 28.3c-.5-1.5-.8-3-.8-4.6s.3-3.2.8-4.6l-8.9-6.9C-.5 15.8-1.5 19.8-1.5 23.7s1 7.9 2.8 11.5l8.9-6.9z"/><path fill="#EA4335" d="M24 9.4c3.3 0 6.3 1.1 8.6 3.4l7.6-7.6C35.9 1.3 30.4-1 24-1 14.7-1 6.6 4.6 2.8 12.6l8.9 6.9C13.6 13.7 18.6 9.4 24 9.4z"/></svg>Continua con Google</button>
+      </div>
+    </div>
+    <div id="passo-codice" hidden>
+      <p>Abbiamo mandato il codice a <b id="email-mostrata"></b>. Guarda anche nella posta indesiderata.</p>
+      <input id="codice" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000">
+      <button id="b-verifica" class="oro">Conferma</button>
+      <button id="b-cambia" class="grigio">Cambia email</button>
+    </div>
+    <div id="esito-accesso" class="esito" role="status"></div>
+  </div>
+
+  <!-- profilo -->
+  <div id="profilo" class="pannello" hidden>
+    <h2 id="saluto">Quasi fatto!</h2>
+    <p class="piccolo" id="mia-email"></p>
+    <label for="nome" class="piccolo">Il tuo nome</label>
+    <input id="nome" type="text" maxlength="40" autocomplete="given-name" placeholder="Come ti chiamiamo sul palco?">
+    <label class="consenso">
+      <input id="consenso" type="checkbox">
+      <span id="testo-consenso">Voglio ricevere le notizie sulle prossime serate Coal G (circa una volta a settimana). È facoltativo e posso toglierlo quando voglio.</span>
+    </label>
+    <p class="piccolo">Leggi l'<a href="/privacy.html">informativa sulla privacy</a>.</p>
+    <button id="b-salva" class="oro">Salva</button>
+    <div id="esito-profilo" class="esito" role="status"></div>
+  </div>
+
+  <!-- serata -->
+  <div id="serata" class="pannello" hidden>
+    <h2>🎤 Sei a una serata?</h2>
+    <p id="serata-testo">Inquadra il QR code sullo schermo del locale per prenotare la tua canzone e giocare.</p>
+    <button id="b-serata" class="oro" hidden>Torna alla serata</button>
+  </div>
+
+  <div id="account" class="pannello" hidden>
+    <button id="b-esci" class="grigio">Esci</button>
+    <button id="b-cancella" class="rosso">Cancella il mio account</button>
+  </div>
+
+  <footer>
+    <a href="/privacy.html" class="piccolo">Informativa sulla privacy</a>
+    <div class="piccolo" style="margin-top:6px">Coal G Events · app versione 1</div>
+  </footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE = "https://sgumgpvqzpxmurkrdhpe.supabase.co";
+const CHIAVE = "sb_publishable_zLtOyAY2gjuGgNFK8shMuA_G_d5s2oz";
+const GOOGLE_ATTIVO = false;   // diventa true quando l'accesso con Google è impostato su Supabase
+const $ = id => document.getElementById(id);
+const db = supabase.createClient(SUPABASE, CHIAVE, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+const parametri = new URLSearchParams(location.search);
+const ORIGINE = parametri.get("da") || "";
+const installata = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+
+function leggi(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }
+function scrivi(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function esito(id, testo, tipo) { $(id).textContent = testo; $(id).className = "esito " + (tipo || ""); }
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+
+// ---- installazione
+let promptInstalla = null;
+if (!installata) {
+  $("installa").hidden = false;
+  const iphone = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  $("passi-iphone").hidden = !iphone;
+  $("passi-altro").hidden = iphone;
+  window.addEventListener("beforeinstallprompt", e => {
+    e.preventDefault(); promptInstalla = e;
+    $("b-installa").hidden = false; $("passi-altro").hidden = true;
+  });
+  $("b-installa").onclick = async () => {
+    if (!promptInstalla) return;
+    promptInstalla.prompt();
+    await promptInstalla.userChoice.catch(() => {});
+    promptInstalla = null; $("b-installa").hidden = true;
+  };
+  window.addEventListener("appinstalled", () => { $("installa").hidden = true; });
+}
+
+// ---- serata in corso (l'ultima aperta dal QR)
+async function controllaSerata() {
+  const codice = parametri.get("da") || leggi("ultima_serata");
+  if (!codice) { $("serata").hidden = false; return; }
+  try {
+    const r = await db.rpc("karaoke_stato", { p_codice: codice });
+    $("serata").hidden = false;
+    if (r.data && r.data.attiva) {
+      $("serata-testo").textContent = "La serata è in corso: prenota la tua canzone e gioca con noi!";
+      $("b-serata").hidden = false;
+      $("b-serata").onclick = () => { location.href = "/?s=" + encodeURIComponent(codice); };
+    }
+  } catch (e) { $("serata").hidden = false; }
+}
+
+// ---- accesso con email e codice
+let emailInviata = "";
+$("b-codice").onclick = async () => {
+  const email = $("email").value.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { esito("esito-accesso", "Controlla l'email: sembra scritta male.", "errore"); return; }
+  $("b-codice").disabled = true; esito("esito-accesso", "Invio in corso...");
+  const { error } = await db.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+  $("b-codice").disabled = false;
+  if (error) {
+    esito("esito-accesso", /rate|second|limit/i.test(error.message)
+      ? "Troppe richieste: aspetta un minuto e riprova." : "Non riesco a mandare il codice: riprova tra poco.", "errore");
+    return;
+  }
+  emailInviata = email;
+  $("email-mostrata").textContent = email;
+  $("passo-email").hidden = true; $("passo-codice").hidden = false; esito("esito-accesso", "");
+  $("codice").focus();
+};
+$("codice").addEventListener("input", () => { if ($("codice").value.replace(/\D/g, "").length === 6) $("b-verifica").click(); });
+$("b-verifica").onclick = async () => {
+  const token = $("codice").value.replace(/\D/g, "");
+  if (token.length !== 6) { esito("esito-accesso", "Il codice ha 6 cifre.", "errore"); return; }
+  $("b-verifica").disabled = true; esito("esito-accesso", "Controllo...");
+  const { error } = await db.auth.verifyOtp({ email: emailInviata, token, type: "email" });
+  $("b-verifica").disabled = false;
+  if (error) { esito("esito-accesso", "Codice sbagliato o scaduto: controlla o fatti mandare un codice nuovo.", "errore"); return; }
+  esito("esito-accesso", "");
+  aggiorna();
+};
+$("b-cambia").onclick = () => { $("passo-codice").hidden = true; $("passo-email").hidden = false; $("codice").value = ""; esito("esito-accesso", ""); };
+$("blocco-google").hidden = !GOOGLE_ATTIVO;
+$("b-google").onclick = () => {
+  if (ORIGINE) scrivi("origine_app", ORIGINE);
+  db.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + "/app.html" } });
+};
+
+// ---- profilo
+$("b-salva").onclick = async () => {
+  const nome = $("nome").value.trim();
+  if (!nome) { esito("esito-profilo", "Scrivi il tuo nome.", "errore"); return; }
+  $("b-salva").disabled = true;
+  const { data, error } = await db.rpc("karaoke_cliente_salva", {
+    p_nome: nome, p_consenso: $("consenso").checked, p_testo_consenso: $("testo-consenso").textContent,
+    p_origine: ORIGINE || leggi("origine_app") });
+  $("b-salva").disabled = false;
+  if (error || !data || !data.ok) { esito("esito-profilo", (data && data.errore) || "Connessione assente: riprova.", "errore"); return; }
+  scrivi("nome", nome); scrivi("app_registrato", "1");
+  esito("esito-profilo", "Salvato! Benvenuto nella famiglia Coal G 🎉", "ok");
+  aggiorna(false);
+};
+
+$("b-esci").onclick = async () => { await db.auth.signOut(); scrivi("app_registrato", ""); aggiorna(); };
+$("b-cancella").onclick = async () => {
+  if (!confirm("Vuoi cancellare il tuo account e tutti i tuoi dati? Non si può annullare.")) return;
+  const { data } = await db.rpc("karaoke_cliente_cancella");
+  await db.auth.signOut();
+  scrivi("app_registrato", "");
+  alert(data && data.ok ? "Account cancellato." : "Non sono riuscito a cancellare: riprova più tardi.");
+  aggiorna();
+};
+
+async function aggiorna(pulisciEsito = true) {
+  const { data: { session } } = await db.auth.getSession();
+  $("accesso").hidden = !!session;
+  $("profilo").hidden = !session;
+  $("account").hidden = !session;
+  if (pulisciEsito) esito("esito-profilo", "");
+  if (!session) { $("passo-email").hidden = false; $("passo-codice").hidden = true; return; }
+  $("mia-email").textContent = session.user.email || "";
+  const { data: p } = await db.rpc("karaoke_cliente_mio");
+  if (p) {
+    $("saluto").textContent = "Ciao " + p.nome + "!";
+    $("nome").value = p.nome;
+    $("consenso").checked = !!p.consenso;
+    $("b-salva").textContent = "Salva le modifiche";
+    scrivi("app_registrato", "1");
+  } else {
+    $("saluto").textContent = "Quasi fatto!";
+    $("nome").value = $("nome").value || leggi("nome") || (session.user.user_metadata && session.user.user_metadata.given_name) || "";
+    $("b-salva").textContent = "Salva";
+  }
+}
+db.auth.onAuthStateChange((evento) => { if (evento === "SIGNED_IN" || evento === "SIGNED_OUT") aggiorna(); });
+aggiorna();
+controllaSerata();
+</script>
+</body>
+</html>
